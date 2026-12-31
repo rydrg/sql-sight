@@ -1,0 +1,38 @@
+# The checks that a change must pass. Windows, because the app and its packaging are for Windows only.
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      # Actions are pinned to a commit, because a tag can move.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      # Builds the app and the zip. It stops when a license notice is missing.
+      - run: npm run package
+      # What the app ships must have no known problem. Build tools fail the check only when the problem is high.
+      - run: npm audit --omit=dev
+      - run: npm audit --audit-level=high

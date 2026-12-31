@@ -1,0 +1,8 @@
+Visual Studio Code Icons (Codicons), the icon font of the Monaco Editor
+Copyright (c) Microsoft Corporation
+https://github.com/microsoft/vscode-codicons
+
+Licensed under the Creative Commons Attribution 4.0 International License (CC BY 4.0).
+License text: https://creativecommons.org/licenses/by/4.0/legalcode
+
+The font is included as it comes with the Monaco Editor. It is not changed.

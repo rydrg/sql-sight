@@ -1,0 +1,136 @@
+/**
+ * HTTP transport adapter (shell layer). Implements the core's HttpTransport over
+ * a fetch function that the shell supplies (Node's fetch, or Electron's net.fetch
+ * so that the operating system's proxy and certificate settings apply).
+ *
+ * Rules: TLS validation is never changed here; only https is allowed, except to
+ * the local machine; redirects are never followed (a redirect could carry the
+ * Authorization header to another host); the response is read with a size cap.
+ * Errors carry no URL, header or body text.
+ */
+
+import { MAX_RESPONSE_BYTES, bodyText, ResponseTooLargeError } from "../core/bip/client";
+import { oracleCodes } from "../core/bip/oracleError";
+import { addressShape, describeError, NO_DIAGNOSTICS } from "../core/diagnostics/log";
+import type { DiagnosticSink } from "../core/diagnostics/log";
+import type { HttpRequest, HttpResponse, HttpTransport } from "../core/bip/client";
+
+export type FetchFunction = (url: string, init: RequestInit) => Promise<Response>;
+
+export interface HttpTransportOptions {
+  readonly fetchImpl?: FetchFunction;
+  /** Send cookies and keep the ones that come back. Only for the browser sign-in session; the default sends none. */
+  readonly credentials?: "include" | "omit";
+  /** Largest response body accepted, in bytes. */
+  readonly maxBytes?: number;
+  /** Where to record how each request went. It receives the host, path (no query), status and error codes, never headers or bodies. */
+  readonly diagnostics?: DiagnosticSink;
+  /** Says which transport this is in the log, for example "password" or "browser". */
+  readonly label?: string;
+}
+
+/** What kind of page came back, and for a web page its title (a login page says so). Nothing else of the body is kept. */
+function describeBody(response: HttpResponse): { readonly bodyKind: string; readonly pageTitle: string; readonly oracleCodes: string } {
+  const body = bodyText(response, 4000);
+  const start = body.trimStart();
+  if (/^<(?:!doctype\s+html|html)\b/i.test(start)) {
+    const title = /<title[^>]*>([^<]{0,120})<\/title>/i.exec(body);
+    return { bodyKind: "html", pageTitle: title?.[1]?.trim() ?? "-", oracleCodes: "-" };
+  }
+  if (start.startsWith("<")) {
+    // Only the ORA codes of an error reply. The error text itself can quote a value from a row.
+    const codes = response.status >= 400 ? oracleCodes(body) : [];
+    return { bodyKind: "xml", pageTitle: "-", oracleCodes: codes.length === 0 ? "-" : codes.slice(0, 5).join(" ") };
+  }
+  return { bodyKind: start === "" ? "empty" : "text", pageTitle: "-", oracleCodes: "-" };
+}
+
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+function isAllowedUrl(raw: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (url.username !== "" || url.password !== "") return false;
+  if (url.protocol === "https:") return true;
+  return url.protocol === "http:" && LOOPBACK_HOSTS.has(url.hostname);
+}
+
+async function readCapped(response: Response, maxBytes: number): Promise<Uint8Array<ArrayBuffer>> {
+  const length = Number(response.headers.get("content-length"));
+  if (Number.isFinite(length) && length > maxBytes) {
+    await response.body?.cancel();
+    throw new ResponseTooLargeError();
+  }
+  const reader = response.body?.getReader();
+  if (reader === undefined) return new Uint8Array(0);
+  const pieces: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new ResponseTooLargeError();
+    }
+    pieces.push(value);
+  }
+  const all = new Uint8Array(total);
+  let at = 0;
+  for (const piece of pieces) {
+    all.set(piece, at);
+    at += piece.byteLength;
+  }
+  return all;
+}
+
+export function createHttpTransport(options: HttpTransportOptions = {}): HttpTransport {
+  const fetchImpl: FetchFunction = options.fetchImpl ?? ((url, init) => fetch(url, init));
+  const maxBytes = options.maxBytes ?? MAX_RESPONSE_BYTES;
+  const log = options.diagnostics ?? NO_DIAGNOSTICS;
+  const label = options.label ?? "default";
+  return {
+    async post(request: HttpRequest): Promise<HttpResponse> {
+      if (!isAllowedUrl(request.url)) {
+        log("http.refused", { transport: label, reason: "address is not allowed", address: addressShape(request.url) });
+        throw new Error("The address is not allowed.");
+      }
+      const started = Date.now();
+      log("http.request", { transport: label, address: addressShape(request.url), cookies: options.credentials === "include", authorization: "Authorization" in request.headers });
+      let response: Response;
+      try {
+        response = await fetchImpl(request.url, {
+          method: "POST",
+          headers: request.headers,
+          body: request.body,
+          redirect: "manual",
+          signal: request.signal,
+          cache: "no-store",
+          credentials: options.credentials ?? "omit",
+        });
+      } catch (error) {
+        // Electron refuses a redirect it was told not to follow by throwing, instead of returning the 3xx answer.
+        // Report it as the redirect it was (nothing was followed), so callers can tell it from a network failure.
+        if (error instanceof Error && /redirect was cancelled/i.test(error.message)) {
+          log("http.redirect", { transport: label, note: "the server answered with a redirect, which is never followed", ms: Date.now() - started });
+          return { status: 302, body: "" };
+        }
+        log("http.error", { transport: label, stage: "send", ms: Date.now() - started, ...describeError(error) });
+        throw error;
+      }
+      let body: Uint8Array<ArrayBuffer>;
+      try {
+        body = await readCapped(response, maxBytes);
+      } catch (error) {
+        log("http.error", { transport: label, stage: "read", status: response.status, ms: Date.now() - started, ...describeError(error) });
+        throw error;
+      }
+      log("http.response", { transport: label, status: response.status, bytes: body.length, ms: Date.now() - started, ...describeBody({ status: response.status, body }) });
+      return { status: response.status, body };
+    },
+  };
+}

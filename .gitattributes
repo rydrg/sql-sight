@@ -1,0 +1,5 @@
+# The same line endings on every computer
+* text=auto eol=lf
+*.bmp binary
+*.ico binary
+*.png binary

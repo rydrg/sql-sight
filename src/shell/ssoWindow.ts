@@ -1,0 +1,144 @@
+/**
+ * The browser sign-in window. It shows the organisation's own login pages, so it is
+ * treated as remote content: its own in-memory session, no preload and no bridge to the
+ * app, sandbox on, no pop-ups, no downloads, no permissions, and navigation only over https
+ * (the tenant sends the person on to the identity provider; the host shown is in the title).
+ */
+
+import { BrowserWindow, session } from "electron";
+import { buildEndpointUrl } from "../core/bip/request";
+import { addressShape, NO_DIAGNOSTICS } from "../core/diagnostics/log";
+import type { DiagnosticSink } from "../core/diagnostics/log";
+import { judgeSignInUrl, tenantHost } from "../core/sso/hosts";
+import type { SignInOutcome, SignInTarget } from "./ssoSessions";
+
+/** The BI Publisher home page: it asks for a login, and the person lands on it again after signing in. */
+function startUrl(tenantUrl: string): string | null {
+  const endpoint = buildEndpointUrl(tenantUrl);
+  return endpoint.ok ? `${new URL(endpoint.url).origin}/xmlpserver/` : null;
+}
+
+const LOAD_FAILED = "The sign-in page did not open. Check the tenant address and the network.";
+
+/** Every cookie, cache entry and permission of a sign-in session is thrown away. */
+export async function clearSignInSession(partition: string): Promise<void> {
+  const ses = session.fromPartition(partition);
+  await ses.clearStorageData();
+  await ses.clearCache();
+}
+
+export function createSignInOpener(
+  getParent: () => BrowserWindow | null,
+  log: DiagnosticSink = NO_DIAGNOSTICS,
+): (target: SignInTarget, partition: string) => Promise<SignInOutcome> {
+  return (target, partition) =>
+    new Promise<SignInOutcome>((resolve) => {
+      const start = startUrl(target.tenantUrl);
+      const tenant = tenantHost(target.tenantUrl);
+      if (start === null || tenant === null) {
+        resolve({ ok: false, kind: "failed", message: "The tenant address is not correct." });
+        return;
+      }
+      log("signin.open", { tenantHost: tenant, start: addressShape(start) });
+      const ses = session.fromPartition(partition);
+      ses.setPermissionRequestHandler((_contents, _permission, callback) => {
+        callback(false);
+      });
+      ses.setPermissionCheckHandler(() => false);
+      ses.on("will-download", (event) => {
+        event.preventDefault();
+      });
+
+      const parent = getParent();
+      const win = new BrowserWindow({
+        width: 920,
+        height: 760,
+        title: "Sign in",
+        ...(parent === null ? {} : { parent, modal: true }),
+        autoHideMenuBar: true,
+        webPreferences: {
+          partition,
+          contextIsolation: true,
+          sandbox: true,
+          nodeIntegration: false,
+          webSecurity: true,
+          allowRunningInsecureContent: false,
+          spellcheck: false,
+          devTools: false,
+          // No preload: the remote page gets no bridge to SQL Sight.
+        },
+      });
+
+      // Signed in once the identity provider has sent the person back to BI Publisher on the tenant.
+      let leftTenant = false;
+      let finished = false;
+      const finish = (outcome: SignInOutcome): void => {
+        if (finished) return;
+        finished = true;
+        log("signin.finish", outcome.ok ? { ok: true, leftTenant } : { ok: false, kind: outcome.kind, message: outcome.message, leftTenant });
+        resolve(outcome);
+        if (!win.isDestroyed()) win.close();
+      };
+      const hopOf = (url: string): { readonly address: string; readonly sameAsTenant: boolean } => {
+        try {
+          return { address: addressShape(url), sameAsTenant: new URL(url).hostname.toLowerCase() === tenant };
+        } catch {
+          return { address: "unreadable", sameAsTenant: false };
+        }
+      };
+      const guard = (event: { preventDefault(): void }, url: string, kind: string): void => {
+        const verdict = judgeSignInUrl(url);
+        log(`signin.${kind}`, { ...hopOf(url), allowed: verdict.allowed });
+        if (!verdict.allowed) {
+          event.preventDefault();
+          finish({
+            ok: false,
+            kind: "blocked",
+            message:
+              verdict.refusedHost === null
+                ? "The sign-in page tried to open an address that is not allowed."
+                : `The sign-in tried to go to ${verdict.refusedHost}, which is not a secure (https) address, so it was stopped.`,
+          });
+          return;
+        }
+        if (!hopOf(url).sameAsTenant) leftTenant = true;
+      };
+      win.webContents.on("will-navigate", (event, url) => {
+        guard(event, url, "navigate");
+      });
+      win.webContents.on("will-redirect", (event, url) => {
+        guard(event, url, "redirect");
+      });
+      // A certificate the system does not trust is refused (TLS checking is never turned off); the log says it happened.
+      win.webContents.on("certificate-error", (_event, url, error) => {
+        log("signin.certificate-error", { ...hopOf(url), error });
+      });
+      win.on("page-title-updated", (event) => {
+        event.preventDefault();
+      });
+      win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+      win.webContents.on("will-attach-webview", (event) => {
+        event.preventDefault();
+      });
+      win.webContents.on("did-navigate", (_event, url) => {
+        try {
+          const u = new URL(url);
+          log("signin.loaded", { ...hopOf(url), leftTenant });
+          win.setTitle(`Sign in - ${u.hostname}`);
+          if (u.hostname.toLowerCase() === tenant && leftTenant && u.pathname.startsWith("/xmlpserver") && !/login/i.test(u.pathname)) finish({ ok: true });
+        } catch {
+          // An unreadable address is ignored; the guard has already judged it.
+        }
+      });
+      win.webContents.on("did-fail-load", (_event, code, text, url, isMainFrame) => {
+        log("signin.load-failed", { code, description: text, isMainFrame, ...hopOf(url) });
+        // -3 means a navigation was replaced by another one (a redirect), which is normal.
+        if (isMainFrame && code !== -3) finish({ ok: false, kind: "failed", message: LOAD_FAILED });
+      });
+      // Closing the window by hand means "I am done". The caller checks that it worked by running a test query.
+      win.on("closed", () => {
+        finish({ ok: true });
+      });
+      void win.loadURL(start).catch(() => undefined);
+    });
+}

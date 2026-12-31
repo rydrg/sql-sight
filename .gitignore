@@ -1,0 +1,28 @@
+# Planning documents and exports: never uploaded
+_Do Not Upload/
+
+# Secrets and local config
+.env
+.env.*
+*.pem
+*.pfx
+
+# Dependencies and build output
+node_modules/
+dist/
+out/
+release/
+run/
+
+# OS and editor files
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/
+
+# App data (must never be committed)
+SQLSight/
+*.log
+
+# Local Claude Code settings
+.claude/
