@@ -1,5 +1,5 @@
-import { Menu, MenuItem, MenuItemCheckbox, MenuList, MenuPopover, MenuTrigger } from "@fluentui/react-components";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Menu, MenuDivider, MenuItem, MenuItemCheckbox, MenuList, MenuPopover, MenuTrigger } from "@fluentui/react-components";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { isDialogOpen } from "../useReturnFocus";
 import { accessKeys, splitLabel } from "../logic/accessKeys";
@@ -11,6 +11,8 @@ export interface MenuItemInfo {
   readonly disabled?: boolean;
   /** For on/off items: shows a check mark while it is on. */
   readonly checked?: boolean;
+  /** Draws a line above this item. */
+  readonly startsGroup?: boolean;
   readonly onSelect: () => void;
 }
 
@@ -181,14 +183,20 @@ export function TopBar({ menus, title, onMenuClosed }: Props) {
               <MenuList>
                 {menu.items.map((item, at) => {
                   const shared = { disabled: item.disabled === true, onClick: item.onSelect, ...(item.shortcut === undefined ? {} : { secondaryContent: item.shortcut }) };
-                  return item.checked === undefined ? (
-                    <MenuItem key={item.label} {...shared}>
+                  const command = item.checked === undefined ? (
+                    <MenuItem {...shared}>
                       {named(item.label, itemKeys[at] ?? null)}
                     </MenuItem>
                   ) : (
-                    <MenuItemCheckbox key={item.label} name="on" value={item.label} persistOnClick={false} {...shared}>
+                    <MenuItemCheckbox name="on" value={item.label} persistOnClick={false} {...shared}>
                       {named(item.label, itemKeys[at] ?? null)}
                     </MenuItemCheckbox>
+                  );
+                  return (
+                    <Fragment key={item.label}>
+                      {item.startsGroup === true ? <MenuDivider /> : null}
+                      {command}
+                    </Fragment>
                   );
                 })}
               </MenuList>

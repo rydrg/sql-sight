@@ -55,6 +55,7 @@ const CHANNEL_TABLE: Record<IpcChannelName, true> = {
   readClipboard: true,
   checkForUpdates: true,
   openUpdatePage: true,
+  openGuide: true,
   openStorageFolder: true,
   applyWindowColours: true,
   getColumnDetails: true,

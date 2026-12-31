@@ -29,6 +29,7 @@ import type { ApplicationId, MetadataSettings } from "../metadata/names";
 import { normalizeWindowsPath } from "../path/windowsPath";
 import { invalidField, ObjectReader, readRequest } from "./reader";
 import type { IpcValidation } from "./reader";
+import { GUIDE_IDS, type GuideId } from "../guides";
 
 /** Channel names. The shell registers a handler for each; the preload exposes one function for each. */
 export const IPC_CHANNELS = {
@@ -77,6 +78,7 @@ export const IPC_CHANNELS = {
   readClipboard: "sqlsight:readClipboard",
   checkForUpdates: "sqlsight:checkForUpdates",
   openUpdatePage: "sqlsight:openUpdatePage",
+  openGuide: "sqlsight:openGuide",
   openStorageFolder: "sqlsight:openStorageFolder",
   applyWindowColours: "sqlsight:applyWindowColours",
   getColumnDetails: "sqlsight:getColumnDetails",
@@ -436,6 +438,7 @@ export interface IpcRequests {
   readonly readClipboard: Record<string, never>;
   readonly checkForUpdates: Record<string, never>;
   readonly openUpdatePage: Record<string, never>;
+  readonly openGuide: { readonly guide: GuideId };
   readonly openStorageFolder: { readonly target: StorageTarget };
   readonly applyWindowColours: { readonly titleBar: string; readonly symbols: string };
   readonly getColumnDetails: GetColumnsRequest;
@@ -545,6 +548,8 @@ export interface IpcResponses {
   readonly checkForUpdates: IpcResult<{ readonly status: "up_to_date" | "available"; readonly current: string; readonly latest: string; readonly prerelease: boolean }>;
   /** Opens the page of the release found by the last check (or the list of releases) in the browser. The address is chosen in the shell. */
   readonly openUpdatePage: IpcResult<null>;
+  /** Opens a guide on GitHub in the browser. The address is chosen in the shell. */
+  readonly openGuide: IpcResult<null>;
   readonly openStorageFolder: IpcResult<null>;
   /** Looked up when asked and kept in memory only: the kind of object, and each column's type and whether it is part of the primary key. */
   readonly getColumnDetails: IpcResult<{ readonly kind: "TABLE" | "VIEW" | null; readonly columns: readonly ColumnDetail[] }>;
@@ -811,6 +816,7 @@ export const requestValidators: { readonly [K in IpcChannelName]: (payload: unkn
   readClipboard: (p) => readRequest(p, [], () => ({})),
   checkForUpdates: (p) => readRequest(p, [], () => ({})),
   openUpdatePage: (p) => readRequest(p, [], () => ({})),
+  openGuide: (p) => readRequest(p, ["guide"], (r) => ({ guide: r.oneOf("guide", GUIDE_IDS) })),
   openStorageFolder: (p) => readRequest(p, ["target"], (r) => ({ target: r.oneOf("target", STORAGE_TARGETS) })),
   applyWindowColours: (p) =>
     readRequest(p, ["titleBar", "symbols"], (r) => ({

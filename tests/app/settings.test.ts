@@ -83,6 +83,22 @@ describe("the menus", () => {
   it("are in the order File, Edit, View, Query, Help", async () => {
     expect(await app.evaluate("[...document.querySelectorAll('.menubar .menu-button')].map((e) => e.innerText).join()")).toBe("File,Edit,View,Query,Help");
   });
+  it("Help lists the guides first, then a line and the other commands", async () => {
+    await app.click("Help", ".menubar");
+    await app.see("document.querySelector('[role=menu]') !== null");
+    expect(await app.evaluate("[...document.querySelectorAll('[role=menu] [role=menuitem], [role=menu] .fui-MenuDivider')].map((e) => e.innerText.trim() || '-').join('|')")).toBe("User Guide|BI Publisher Setup|-|Keyboard Shortcuts…|About…");
+    await app.press("Escape");
+    await app.see("document.querySelector('[role=menu]') === null");
+  });
+  it.each([["User Guide", "user-guide.md"], ["BI Publisher Setup", "bi-publisher-setup.md"]])("Help > %s opens the guide in the browser", async (command, file) => {
+    // Takes the place of the real call, so that no browser opens during the test.
+    const replaced = await app.inMain("globalThis.opened = []; const fake = async (url) => { globalThis.opened.push(url); }; electron.shell.openExternal = fake; return electron.shell.openExternal === fake;");
+    expect(replaced).toBe(true);
+    await app.click("Help", ".menubar");
+    await app.click(command, "[role=menu]");
+    await app.see("document.querySelector('[role=menu]') === null");
+    await expect.poll(() => app.inMain("return globalThis.opened.join();")).toBe(`https://github.com/rydrg/sql-sight/blob/main/docs/${file}`);
+  });
   it("Query opens Tables and Views", async () => {
     await app.click("Query", ".menubar");
     await app.click("Browse Tables / Views…", "[role=menu]");

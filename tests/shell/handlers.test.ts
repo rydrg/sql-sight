@@ -1522,6 +1522,19 @@ describe("checkForUpdates", () => {
   });
 });
 
+describe("openGuide", () => {
+  it("opens the fixed address of each guide in the browser", async () => {
+    const s = setup();
+    expect(await s.handlers.openGuide({ guide: "user_guide" })).toEqual({ ok: true, value: null });
+    expect(await s.handlers.openGuide({ guide: "bi_publisher_setup" })).toEqual({ ok: true, value: null });
+    expect(s.opened).toEqual(["https://github.com/rydrg/sql-sight/blob/main/docs/user-guide.md", "https://github.com/rydrg/sql-sight/blob/main/docs/bi-publisher-setup.md"]);
+    expect(s.fetched).toEqual([]);
+  });
+  it("reports a plain failure when the browser cannot be opened", async () => {
+    expect(await setup({ openFails: true }).handlers.openGuide({ guide: "user_guide" })).toEqual({ ok: false, error: { kind: "open", message: "The browser could not be opened." } });
+  });
+});
+
 describe("recent files and the autosave folder", () => {
   it("clears the recent files list", async () => {
     const s = setup();

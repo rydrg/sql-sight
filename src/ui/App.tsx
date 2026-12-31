@@ -2,6 +2,7 @@ import { FIRST_SEARCH, searchText, textToFind } from "./logic/search";
 import type { SearchState, SearchTab } from "./logic/search";
 import { SearchCard } from "./components/SearchCard";
 import { formatCount } from "./logic/format";
+import type { GuideId } from "../core/guides";
 import { applyRowLimit } from "../core/sql/rowLimit";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { extractBindNames } from "../core/binds/binds";
@@ -577,6 +578,12 @@ export function App() {
   const editorAction = (action: "undo" | "redo" | "selectAll" | "cut" | "copy" | "paste") => () => {
     editorApi.current?.run(action);
   };
+  /** The shell knows the address of each guide and opens it in the browser. */
+  const openGuide = (guide: GuideId): void => {
+    void client.openGuide({ guide }).then((answer) => {
+      if (!answer.ok) toast("error", answer.error.message);
+    });
+  };
   const menus: readonly MenuGroup[] = [
     {
       label: "File",
@@ -648,7 +655,9 @@ export function App() {
     {
       label: "Help",
       items: [
-        { label: "Keyboard Shortcuts…", onSelect: () => { setShortcutsOpen(true); } },
+        { label: "User Guide", onSelect: () => { openGuide("user_guide"); } },
+        { label: "BI Publisher Setup", onSelect: () => { openGuide("bi_publisher_setup"); } },
+        { label: "Keyboard Shortcuts…", startsGroup: true, onSelect: () => { setShortcutsOpen(true); } },
         { label: "About…", onSelect: () => { setAboutOpen(true); } },
       ],
     },
