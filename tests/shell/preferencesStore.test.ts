@@ -20,7 +20,7 @@ describe("preferences file", () => {
     const fs = new MemoryFs();
     fs.files.set(FILE, JSON.stringify({ schemaVersion: 1, theme: "dark", editorFontSize: 14, editorFont: "consolas", tabKey: "spaces2", wordWrap: true, lineNumbers: true, indentGuides: true, formatIndent: 4, newTabEnvironmentId: null }));
     const loaded = await createPreferencesStore(fs, DIR).load();
-    expect(loaded).toMatchObject({ theme: "dark", editorFontSize: 14, formatIndent: 4, showToolbar: true, showWhitespace: false, followSystemTheme: false });
+    expect(loaded).toMatchObject({ theme: "dark", editorFontSize: 14, formatIndent: 4, showToolbar: true, showWhitespace: false, followSystemTheme: true });
     expect(loaded.format.commaPosition).toBe("end");
   });
   it("keeps the correct settings of a file with a wrong one, says so once, and saves the corrected file", async () => {
@@ -57,7 +57,7 @@ describe("preferences file", () => {
     expect(fs.files.get(FILE)).toBe(text);
   });
   it("falls back to the defaults for a damaged or invalid file", async () => {
-    const ok = { schemaVersion: 1, theme: "splash", editorFontSize: 13, editorFont: "consolas", tabKey: "spaces2", wordWrap: false, lineNumbers: true, indentGuides: true, formatIndent: 2, format: { keywordCase: "preserve", commaPosition: "end", logicalOperator: "before", indentStyle: "standard", denseOperators: false, useTabs: false, expressionWidth: 50 }, showToolbar: true, showWhitespace: false, newTabEnvironmentId: null };
+    const ok = { schemaVersion: 1, theme: "light", editorFontSize: 13, editorFont: "consolas", tabKey: "spaces2", wordWrap: false, lineNumbers: true, indentGuides: true, formatIndent: 2, format: { keywordCase: "preserve", commaPosition: "end", logicalOperator: "before", indentStyle: "standard", denseOperators: false, useTabs: false, expressionWidth: 50 }, showToolbar: true, showWhitespace: false, newTabEnvironmentId: null };
     const bad = ["{ nope", JSON.stringify({ ...ok, theme: "Pink Sky" }), JSON.stringify({ ...ok, editorFontSize: 99 }), JSON.stringify({ ...ok, formatIndent: 3 }), JSON.stringify({ ...ok, newTabEnvironmentId: "a/b" }), JSON.stringify({ ...ok, schemaVersion: 2 }), JSON.stringify({ ...ok, extra: 1 }), JSON.stringify({ ...ok, format: { ...ok.format, keywordCase: "shout" } }), JSON.stringify({ ...ok, showToolbar: "yes" }), JSON.stringify({ ...ok, editorFont: "x" })];
     for (const text of bad) {
       const fs = new MemoryFs();

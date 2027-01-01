@@ -1,33 +1,17 @@
 /**
- * The theme file people edit by hand. It uses plain names (titleBar, sideBar, accent and so on) and may
- * hold // and /* *\/ comments, so a template can explain every value. `themeFromFile` turns it into the
- * app's own ThemeFile; `themeFileText` writes a commented file from a theme. Files in the older layout
- * (base, monacoTheme, chrome, fluentOverrides) are still read.
+ * The theme file people edit by hand. It names a built-in theme to start from and lists only the
+ * colors that differ. It may hold // and /* *\/ comments, so the example can explain every value.
  */
 
-import { isHex, validateTheme } from "./theme";
-import type { Checked, MonacoThemeName, ThemeFile } from "./theme";
+import { APP_COLOURS, BUILT_IN_THEMES, EDITOR_COLOURS, THEME_ID, builtInTheme, extendTheme, isHex } from "./theme";
+import type { Theme } from "./theme";
 
-/** The look of the SQL text area, by plain name. */
-const EDITOR_STYLES: Readonly<Record<string, MonacoThemeName>> = { light: "vs", dark: "vs-dark", "high-contrast": "hc-black" };
-const EDITOR_STYLE_NAMES: Readonly<Record<MonacoThemeName, string>> = { vs: "light", "vs-dark": "dark", "hc-black": "high-contrast" };
+export const THEME_SCHEMA_VERSION = 2;
+/** The file that describes theme files to a code editor. It sits beside them. */
+export const SCHEMA_FILE = "theme.schema.json";
+const TOP_KEYS = ["$schema", "schemaVersion", "id", "name", "extends", "colors", "editor"];
 
-/** The optional colours, by plain name, and the internal colour each one sets. */
-export const THEME_COLOURS: readonly { readonly name: string; readonly token: string; readonly describes: string }[] = [
-  { name: "primaryButton", token: "colorBrandBackground", describes: "Main buttons, such as Run, and selected items." },
-  { name: "primaryButtonHover", token: "colorBrandBackgroundHover", describes: "A main button while the mouse is over it." },
-  { name: "primaryButtonPressed", token: "colorBrandBackgroundPressed", describes: "A main button while it is pressed." },
-  { name: "primaryButtonText", token: "colorNeutralForegroundOnBrand", describes: "Text on a main button." },
-  { name: "pageBackground", token: "colorNeutralBackground2", describes: "The background behind the panels." },
-  { name: "panelBackground", token: "colorNeutralBackground1", describes: "Panels, dialogs, lists and the results grid." },
-  { name: "barBackground", token: "colorNeutralBackground3", describes: "Toolbars and the status bar at the bottom." },
-  { name: "border", token: "colorNeutralStroke2", describes: "Thin lines around and between areas." },
-  { name: "text", token: "colorNeutralForeground1", describes: "Normal text." },
-  { name: "mutedText", token: "colorNeutralForeground3", describes: "Less important text, such as hints and the status bar." },
-];
-
-const TOP_KEYS = ["schemaVersion", "id", "name", "appearance", "editorStyle", "accent", "titleBar", "sideBar", "askAiButton", "colors"];
-const LEGACY_KEYS = ["monacoTheme", "chrome", "base", "brandAccent", "fluentOverrides"];
+export type Checked<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly message: string };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -58,116 +42,126 @@ export function stripComments(text: string): string {
   return out;
 }
 
-/** Read a theme file's text (comments allowed) as a theme. */
-export function parseThemeText(text: string): Checked<ThemeFile> {
+/** Drop a comma before a closing bracket, outside quoted text, so that any line of a file can be switched on or off. */
+export function stripTrailingCommas(text: string): string {
+  return text.replace(/("(?:\\.|[^"\\])*")|,(?=\s*[}\]])/g, (_match, quoted: string | undefined) => quoted ?? "");
+}
+
+/** Read a theme file's text (comments and trailing commas allowed) as a theme. */
+export function parseThemeText(text: string): Checked<Theme> {
   let raw: unknown;
   try {
-    raw = JSON.parse(stripComments(text));
+    raw = JSON.parse(stripTrailingCommas(stripComments(text)));
   } catch {
-    return { ok: false, message: "The file is not valid JSON." };
+    return { ok: false, message: "The file is not valid JSON. Look for a missing comma, quote or bracket." };
   }
   return themeFromFile(raw);
 }
 
-/** Check a parsed theme file, in the plain layout or the older one, and return the app's theme. */
-export function themeFromFile(raw: unknown): Checked<ThemeFile> {
-  if (!isObject(raw)) return { ok: false, message: "The theme is not an object." };
-  const legacy = LEGACY_KEYS.some((k) => k in raw);
-  if (legacy) return validateTheme(raw);
-  const bad = (message: string): Checked<ThemeFile> => ({ ok: false, message });
-  if (Object.keys(raw).some((k) => !TOP_KEYS.includes(k))) return bad("The theme has a field that is not known.");
-
-  const appearance = raw["appearance"];
-  if (appearance !== "light" && appearance !== "dark" && appearance !== "high-contrast") return bad('"appearance" must be "light", "dark" or "high-contrast".');
-  const editorStyle = raw["editorStyle"];
-  if (typeof editorStyle !== "string" || EDITOR_STYLES[editorStyle] === undefined) return bad('"editorStyle" must be "light", "dark" or "high-contrast".');
-  if (!isHex(raw["accent"])) return bad('"accent" must be a colour like #1A2B3C.');
-
-  const group = (key: string, fields: readonly string[]): Record<string, string> | string => {
-    const value = raw[key];
-    if (!isObject(value) || Object.keys(value).sort().join(",") !== [...fields].sort().join(",")) return `"${key}" must hold exactly: ${fields.join(", ")}.`;
-    for (const field of fields) if (!isHex(value[field])) return `"${key}" ${field} must be a colour like #1A2B3C.`;
-    return value as Record<string, string>;
-  };
-  const titleBar = group("titleBar", ["background", "text"]);
-  if (typeof titleBar === "string") return bad(titleBar);
-  const sideBar = group("sideBar", ["background"]);
-  if (typeof sideBar === "string") return bad(sideBar);
-  const askAi = group("askAiButton", ["background", "text"]);
-  if (typeof askAi === "string") return bad(askAi);
-
-  const overrides: Record<string, string> = {};
-  if (raw["colors"] !== undefined) {
-    const colors = raw["colors"];
-    if (!isObject(colors)) return bad('"colors" must be a list of names and colours.');
-    for (const [name, value] of Object.entries(colors)) {
-      const known = THEME_COLOURS.find((c) => c.name === name);
-      if (known === undefined) return bad(`"colors" has a name that is not known: ${name.slice(0, 40)}.`);
-      if (!isHex(value)) return bad(`"colors" ${name} must be a colour like #1A2B3C.`);
-      overrides[known.token] = value;
-    }
+/** One block of colors: every name must be known, and every value a hex color. */
+function colourBlock<K extends string>(raw: unknown, key: string, known: readonly { readonly name: K }[]): Checked<Partial<Record<K, string>>> {
+  if (raw === undefined) return { ok: true, value: {} };
+  if (!isObject(raw)) return { ok: false, message: `"${key}" must be a list of names and colors.` };
+  const value: Partial<Record<K, string>> = {};
+  for (const [name, colour] of Object.entries(raw)) {
+    const found = known.find((c) => c.name === name);
+    if (found === undefined) return { ok: false, message: `"${key}" has a name that is not known: ${name.slice(0, 40)}.` };
+    if (!isHex(colour)) return { ok: false, message: `"${key}" ${name} must be a color like #1A2B3C.` };
+    value[found.name] = colour;
   }
-  return validateTheme({
-    schemaVersion: raw["schemaVersion"],
-    id: raw["id"],
-    name: raw["name"],
-    base: appearance,
-    monacoTheme: EDITOR_STYLES[editorStyle],
-    chrome: { titleBarBg: titleBar["background"], titleBarFg: titleBar["text"], railBg: sideBar["background"], askAiBg: askAi["background"], askAiFg: askAi["text"] },
-    brandAccent: raw["accent"],
-    ...(Object.keys(overrides).length === 0 ? {} : { fluentOverrides: overrides }),
-  });
+  return { ok: true, value };
 }
 
-/** A theme as a commented file in the plain layout: a template to copy and change. */
-export function themeFileText(theme: ThemeFile): string {
-  const o = theme.fluentOverrides ?? {};
-  const colours = THEME_COLOURS.filter((c) => o[c.token] !== undefined);
-  const colourLines = colours.map((c, i) => `    // ${c.describes}\n    "${c.name}": "${o[c.token] as string}"${i < colours.length - 1 ? "," : ""}`);
-  const colourBlock = colours.length === 0 ? "{}" : `{\n${colourLines.join("\n")}\n  }`;
-  const lines = [
-    "// SQL Sight theme file. Copy this file, rename the copy to <id>.json (the id below), and change the values.",
-    "// Lines starting with // are comments and are ignored. Colours are written as #RRGGBB (six hex digits).",
-    "// The theme appears in Settings > General > Theme the next time the app starts. A file with a mistake is skipped.",
+/** Check a parsed theme file and return the theme it describes. */
+export function themeFromFile(raw: unknown): Checked<Theme> {
+  const bad = (message: string): Checked<Theme> => ({ ok: false, message });
+  if (!isObject(raw)) return bad("The theme is not an object.");
+  const unknown = Object.keys(raw).find((k) => !TOP_KEYS.includes(k));
+  if (unknown !== undefined) return bad(`The theme has a field that is not known: ${unknown.slice(0, 40)}.`);
+  if (raw["$schema"] !== undefined && typeof raw["$schema"] !== "string") return bad('"$schema" must be text.');
+  if (raw["schemaVersion"] !== THEME_SCHEMA_VERSION) return bad(`"schemaVersion" must be ${String(THEME_SCHEMA_VERSION)}.`);
+  const id = raw["id"];
+  if (typeof id !== "string" || !THEME_ID.test(id)) return bad('"id" must be lower-case letters, digits and dashes, up to 40 characters.');
+  const name = raw["name"];
+  if (typeof name !== "string" || name.trim() === "" || name.length > 40) return bad('"name" must be 1 to 40 characters.');
+  const from = typeof raw["extends"] === "string" ? builtInTheme(raw["extends"]) : undefined;
+  if (from === undefined) return bad(`"extends" must be one of: ${BUILT_IN_THEMES.map((t) => t.id).join(", ")}.`);
+  const colors = colourBlock(raw["colors"], "colors", APP_COLOURS);
+  if (!colors.ok) return colors;
+  const editor = colourBlock(raw["editor"], "editor", EDITOR_COLOURS);
+  if (!editor.ok) return editor;
+  return { ok: true, value: extendTheme(from, id, name.trim(), colors.value, editor.value) };
+}
+
+/** The commented example left in the themes folder: a theme to copy and change. */
+export function exampleThemeText(): string {
+  const base = builtInTheme("dark") as Theme;
+  const changed: Readonly<Record<string, string>> = { accent: "#7AA2F7", titleBar: "#16161E", background: "#1A1B26", keyword: "#BB9AF7", string: "#9ECE6A" };
+  const block = (colours: readonly { readonly name: string; readonly describes: string }[], values: Readonly<Record<string, string>>): string =>
+    colours
+      .map((c) => {
+        const set = changed[c.name] !== undefined && !(c.name === "background" && values === base.colors);
+        const value = set ? (changed[c.name] as string) : (values[c.name] as string);
+        return `    // ${c.describes}\n    ${set ? "" : "// "}"${c.name}": "${value}",`;
+      })
+      .join("\n");
+  return [
+    "// SQL Sight theme file. Copy this file, name the copy <id>.json (the id below), and change the values.",
+    "// A theme starts from a built-in theme and lists only the colors that differ. Colors are #RRGGBB.",
+    "// Lines starting with // are ignored: remove the // in front of a color to change it.",
     "{",
-    '  "schemaVersion": 1,',
+    `  "$schema": "./${SCHEMA_FILE}",`,
+    `  "schemaVersion": ${String(THEME_SCHEMA_VERSION)},`,
     "",
-    "  // The theme's id: lower-case letters, digits and dashes, up to 40 characters. The file must be named <id>.json.",
-    `  "id": "${theme.id}",`,
+    "  // Lower-case letters, digits and dashes, up to 40 characters. The file must be named <id>.json.",
+    '  "id": "example",',
     "",
-    "  // The name shown in the Theme list (1 to 40 characters).",
-    `  "name": "${theme.name}",`,
+    "  // The name shown on the theme card (1 to 40 characters).",
+    '  "name": "Example",',
     "",
-    '  // The starting palette for everything not set below: "light", "dark" or "high-contrast".',
-    `  "appearance": "${theme.base}",`,
+    `  // The built-in theme to start from: ${BUILT_IN_THEMES.map((t) => t.id).join(", ")}.`,
+    `  "extends": "${base.id}",`,
     "",
-    '  // The look of the SQL text area: "light", "dark" or "high-contrast".',
-    `  "editorStyle": "${EDITOR_STYLE_NAMES[theme.monacoTheme]}",`,
-    "",
-    "  // Links, focus rings, selected tabs and other highlights.",
-    `  "accent": "${theme.brandAccent}",`,
-    "",
-    "  // The strip at the top of the window. Text is the colour of the menu names and the window buttons.",
-    '  "titleBar": {',
-    `    "background": "${theme.chrome.titleBarBg}",`,
-    `    "text": "${theme.chrome.titleBarFg}"`,
+    "  // The app around the editor.",
+    '  "colors": {',
+    block(APP_COLOURS, base.colors),
     "  },",
     "",
-    "  // The narrow strip of icons at the left.",
-    '  "sideBar": {',
-    `    "background": "${theme.chrome.railBg}"`,
-    "  },",
-    "",
-    '  // The "Ask AI" button.',
-    '  "askAiButton": {',
-    `    "background": "${theme.chrome.askAiBg}",`,
-    `    "text": "${theme.chrome.askAiFg}"`,
-    "  },",
-    "",
-    "  // Optional. Remove any line you do not need; a missing colour comes from the appearance above.",
-    `  "colors": ${colourBlock}`,
+    "  // The SQL editor.",
+    '  "editor": {',
+    block(EDITOR_COLOURS, base.editor),
+    "  }",
     "}",
     "",
-  ];
-  return lines.join("\n");
+  ].join("\n");
+}
+
+/** A JSON schema for theme files, made from the same names the reader accepts. */
+export function themeSchemaText(): string {
+  const colour = (description: string): object => ({ type: "string", format: "color-hex", pattern: "^#[0-9a-fA-F]{6}$", description });
+  const block = (colours: readonly { readonly name: string; readonly describes: string }[]): object => ({
+    type: "object",
+    additionalProperties: false,
+    properties: Object.fromEntries(colours.map((c) => [c.name, colour(c.describes)])),
+  });
+  const schema = {
+    $schema: "http://json-schema.org/draft-07/schema#",
+    title: "SQL Sight theme",
+    // VS Code reads these two, so that comments in a theme file are not marked as errors.
+    allowComments: true,
+    allowTrailingCommas: true,
+    type: "object",
+    additionalProperties: false,
+    required: ["schemaVersion", "id", "name", "extends"],
+    properties: {
+      $schema: { type: "string" },
+      schemaVersion: { const: THEME_SCHEMA_VERSION },
+      id: { type: "string", pattern: THEME_ID.source, description: "The file must be named <id>.json." },
+      name: { type: "string", minLength: 1, maxLength: 40 },
+      extends: { enum: BUILT_IN_THEMES.map((t) => t.id), description: "The built-in theme to start from." },
+      colors: block(APP_COLOURS),
+      editor: block(EDITOR_COLOURS),
+    },
+  };
+  return `${JSON.stringify(schema, null, 2)}\n`;
 }

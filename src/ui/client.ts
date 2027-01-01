@@ -51,6 +51,8 @@ const CHANNEL_TABLE: Record<IpcChannelName, true> = {
   getColumns: true,
   listThemes: true,
   openThemesFolder: true,
+  watchThemes: true,
+  deleteTheme: true,
   exitApp: true,
   getStoragePaths: true,
   readClipboard: true,
@@ -116,6 +118,10 @@ export function onBeforeClose(callback: (mayAsk: boolean) => void): () => void {
 }
 
 /** Listen for "some open file's folder changed". Returns a way to stop; does nothing when the bridge is missing. */
+export function onThemesChanged(callback: () => void): () => void {
+  return window.sqlsight?.onThemesChanged?.(callback) ?? (() => undefined);
+}
+
 export function onFilesChanged(callback: () => void): () => void {
   return window.sqlsight?.onFilesChanged?.(callback) ?? (() => undefined);
 }

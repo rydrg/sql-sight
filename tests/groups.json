@@ -34,6 +34,7 @@
       "tests/core/sql/inList.test.ts",
       "tests/ui/suggest.test.ts",
       "tests/ui/search.test.ts",
+      "tests/ui/sqlWords.test.ts",
       "tests/ui/editorSearch.test.ts",
       "tests/ui/editorLook.test.ts",
       "tests/ui/editorActions.test.ts",
@@ -163,6 +164,7 @@
       "tests/shell/themeStore.test.ts",
       "tests/ui/contrast.test.ts",
       "tests/ui/themeCss.test.ts",
+      "tests/ui/fluentTheme.test.ts",
       "tests/core/window/bounds.test.ts",
       "tests/shell/windowStateStore.test.ts"
     ],

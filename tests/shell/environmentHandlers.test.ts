@@ -63,6 +63,7 @@ function setup(opts: { credentialsFail?: boolean; deleteFails?: boolean; stuck?:
     assistant: createAssistantStore(fs, "C:\\data"),
     preferences: createPreferencesStore(fs, "C:\\data"),
     themes: createThemeStore(fs, "C:\\data"),
+    watchThemes: () => undefined,
     openFolder: () => Promise.resolve(),
     closeWindow: () => undefined,
     setWindowColours: () => undefined,

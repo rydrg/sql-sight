@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BUILT_IN_THEMES } from "../../src/core/themes/theme";
-import { fluentThemeFor } from "../../src/ui/logic/fluentTheme";
+import { BUILT_IN_THEMES, builtInTheme, extendTheme } from "../../src/core/themes/theme";
 import { contrastRatio as ratio } from "../../src/core/themes/contrast";
 import { themeVariables, weakColors } from "../../src/ui/logic/themeCss";
 
@@ -16,6 +15,7 @@ const TEXT_PAIRS: readonly (readonly [string, string, string])[] = [
   ["--accent", "--surface", "links and active section names"],
   ["--accent-text", "--accent", "text on accent fills"],
   ["--primary-fg", "--primary", "primary button text"],
+  ["--primary-fg", "--primary-hover", "primary button text under the pointer"],
   ["--topbar-text", "--topbar", "title bar and menus"],
   ["--rail-fg", "--rail", "rail icons"],
   ["--ask-fg", "--claude", "Ask AI button"],
@@ -40,7 +40,7 @@ const SHAPE_PAIRS: readonly (readonly [string, string, string])[] = [
 ];
 
 for (const theme of BUILT_IN_THEMES) {
-  const vars = themeVariables(fluentThemeFor(theme), theme);
+  const vars = themeVariables(theme);
   describe(`contrast: ${theme.name}`, () => {
     it.each(TEXT_PAIRS)("%s on %s (%s) is at least 4.5:1", (fg, bg) => {
       expect(ratio(vars[fg] ?? "", vars[bg] ?? "")).toBeGreaterThanOrEqual(4.5);
@@ -64,12 +64,12 @@ describe("contrast helper", () => {
 
 describe("weakColors", () => {
   it("finds nothing in the built-in themes", () => {
-    for (const theme of BUILT_IN_THEMES) expect(weakColors(fluentThemeFor(theme), theme)).toEqual([]);
+    for (const theme of BUILT_IN_THEMES) expect(weakColors(theme)).toEqual([]);
   });
   it("names what is difficult to read in a custom theme", () => {
-    const base = BUILT_IN_THEMES.find((t) => t.id === "light");
+    const base = builtInTheme("light");
     if (base === undefined) throw new Error("no light theme");
-    const pale = { ...base, id: "pale", brandAccent: "#CCCCCC", chrome: { ...base.chrome, titleBarFg: "#EEEEEE" } };
-    expect(weakColors(fluentThemeFor(pale), pale)).toEqual(["links", "title bar"]);
+    const pale = extendTheme(base, "pale", "Pale", { accent: "#CCCCCC", titleBarText: "#EEEEEE" }, { keyword: "#EEEEEE" });
+    expect(weakColors(pale)).toEqual(["links", "title bar", "editor keyword"]);
   });
 });

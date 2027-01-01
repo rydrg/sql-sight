@@ -224,13 +224,46 @@ Open the settings with the icon at the bottom left, or with **File > Settings**.
 
 ![General settings](images/settings-general.png)
 
-There are four themes: Splash, Light, Dark and High Contrast. **System** follows the Light or Dark setting in Windows.
+Select a theme card to see it at once, then select **Save changes** to keep it.
+
+| Theme | Look |
+|---|---|
+| System | Light or Dark, the same as Windows. This is the theme on first start. |
+| Light, Dark | The standard looks |
+| High Contrast | Black, with yellow buttons and cyan links |
+| Argon, Bromine, Iodine | Light themes in indigo, plum and teal |
+| Krypton, Sodium | Dark themes in green and amber |
+
+The DEV, TEST and PROD badges and the red of Prod are the same in every light theme and in every dark theme. No theme can change them.
 
 **Interface size** enlarges the whole interface, up to 200%. When space is limited, some commands move to a **More** menu.
 
 ![The Dark theme](images/dark-theme.png)
 
-To create a custom theme, select **Open Themes Folder** and copy `example.json`. The file explains each value.
+### Custom themes
+
+A custom theme is a small JSON file. It starts from a built-in theme and lists only the colors that differ.
+
+1. Select **Open Themes Folder**.
+2. Copy `example.json` and name the copy after its `id`, for example `midnight.json`.
+3. Change `id`, `name`, `extends` and the colors.
+4. Save the file. While **Settings > General** is open, the theme appears at once, under **Custom Themes**.
+
+```json
+{
+  "$schema": "./theme.schema.json",
+  "schemaVersion": 2,
+  "id": "midnight",
+  "name": "Midnight",
+  "extends": "dark",
+  "colors": { "accent": "#7AA2F7" },
+  "editor": { "background": "#1A1B26", "keyword": "#BB9AF7" }
+}
+```
+
+To delete a custom theme, right-click its card and select **Delete…**, or choose the card and press **Delete**. SQL Sight asks first, then deletes the file. You cannot undo this.
+
+`example.json` names every color. A code editor that reads `theme.schema.json` can suggest the names and mark mistakes. A file with a mistake is listed on the page with the reason. A theme made for an earlier version of SQL Sight must be written again in this form.
 
 ### Editor
 

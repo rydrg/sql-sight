@@ -66,10 +66,11 @@ describe("axe finds no problem", () => {
     await app.click("Update Names", ".subtabs");
     expect(await problems()).toEqual([]);
   });
-  it.each(["light", "dark", "high-contrast"])("in the %s theme", async (theme) => {
-    await app.evaluate(`(async () => { const p = await sqlsight.getPreferences({}); await sqlsight.savePreferences({ preferences: { ...p.value, theme: ${JSON.stringify(theme)} } }); })()`);
+  it.each(["light", "dark", "argon", "bromine", "iodine", "krypton", "sodium", "high-contrast"])("in the %s theme", async (theme) => {
+    await app.evaluate(`(async () => { const p = await sqlsight.getPreferences({}); await sqlsight.savePreferences({ preferences: { ...p.value, theme: ${JSON.stringify(theme)}, followSystemTheme: false } }); })()`);
     await app.reload();
-    await app.see(`document.documentElement.dataset.base === ${JSON.stringify(theme)}`);
+    const base = theme === "krypton" || theme === "sodium" || theme === "dark" ? "dark" : theme === "high-contrast" ? theme : "light";
+    await app.see(`document.documentElement.dataset.base === ${JSON.stringify(base)}`);
     await app.evaluate(`${axe.source}; true`);
     expect(await problems()).toEqual([]);
     await app.press("h", "ctrl");

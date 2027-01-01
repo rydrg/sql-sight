@@ -1,7 +1,8 @@
 import { contrastRatio } from "../../core/themes/contrast";
 import { readableOn } from "../../core/themes/theme";
-import type { ThemeBase, ThemeFile } from "../../core/themes/theme";
+import type { Theme, ThemeBase } from "../../core/themes/theme";
 
+/** Colors no theme can change, so that DEV, TEST and PROD always look the same. */
 interface Status {
   readonly devBg: string;
   readonly devText: string;
@@ -23,39 +24,37 @@ const STATUS: Readonly<Record<ThemeBase, Status>> = {
 /** The line between sidebars and the page: the opposite tone of the theme. */
 const DIVIDER: Readonly<Record<ThemeBase, string>> = { light: "#8a8a8a", dark: "#8a8a8a", "high-contrast": "#ffffff" };
 
-/**
- * The CSS variables the page is drawn with, from the merged Fluent colour tokens and the theme's own
- * chrome colours. Tokens that are missing fall back to a plain value, so a partial theme still draws.
- */
-export function themeVariables(tokens: Readonly<Record<string, unknown>>, theme: ThemeFile): Record<string, string> {
-  const token = (name: string, fallback: string): string => {
-    const value = tokens[name];
-    return typeof value === "string" ? value : fallback;
-  };
+/** The CSS variables the page is drawn with. */
+export function themeVariables(theme: Theme): Record<string, string> {
+  const c = theme.colors;
   const status = STATUS[theme.base];
-  const primary = token("colorBrandBackground", theme.brandAccent);
   return {
-    "--bg": token("colorNeutralBackground2", "#fafafa"),
-    "--surface": token("colorNeutralBackground1", "#ffffff"),
-    "--surface-2": token("colorNeutralBackground3", "#f5f5f5"),
-    "--border": token("colorNeutralStroke2", "#e0e0e0"),
-    "--text": token("colorNeutralForeground1", "#242424"),
-    "--muted": token("colorNeutralForeground3", "#616161"),
+    "--bg": c.pageBackground,
+    "--surface": c.panelBackground,
+    "--surface-2": c.barBackground,
+    "--border": c.border,
+    "--text": c.text,
+    "--muted": c.mutedText,
     "--input-border": status.inputBorder,
     // Delete commands and error texts.
     "--danger": status.prodText,
     "--divider": DIVIDER[theme.base],
-    "--accent": theme.brandAccent,
-    "--accent-text": readableOn(theme.brandAccent),
-    "--focus": theme.brandAccent,
-    "--primary": primary,
-    "--primary-fg": token("colorNeutralForegroundOnBrand", readableOn(primary)),
-    "--topbar": theme.chrome.titleBarBg,
-    "--topbar-text": theme.chrome.titleBarFg,
-    "--rail": theme.chrome.railBg,
-    "--rail-fg": readableOn(theme.chrome.railBg),
-    "--claude": theme.chrome.askAiBg,
-    "--ask-fg": theme.chrome.askAiFg,
+    "--accent": c.accent,
+    "--accent-text": readableOn(c.accent),
+    "--focus": c.accent,
+    "--primary": c.primaryButton,
+    "--primary-hover": c.primaryButtonHover,
+    "--primary-pressed": c.primaryButtonPressed,
+    "--primary-fg": c.primaryButtonText,
+    "--topbar": c.titleBar,
+    "--topbar-text": c.titleBarText,
+    "--topbar-line": c.titleBarLine,
+    "--rail": c.sideBar,
+    // A line in the color of the side bar is no line, around messages too.
+    "--frame-line": c.frameLine.toUpperCase() === c.sideBar.toUpperCase() ? "transparent" : c.frameLine,
+    "--rail-fg": readableOn(c.sideBar),
+    "--claude": c.askAiButton,
+    "--ask-fg": c.askAiButtonText,
     "--dev-bg": status.devBg,
     "--dev-text": status.devText,
     "--test-bg": status.testBg,
@@ -68,15 +67,19 @@ export function themeVariables(tokens: Readonly<Record<string, unknown>>, theme:
 }
 
 /** Texts of a theme that are difficult to read. A theme file can have any colors, so this is said and not refused. */
-export function weakColors(tokens: Readonly<Record<string, unknown>>, theme: ThemeFile): readonly string[] {
-  const colors = themeVariables(tokens, theme);
-  const pairs: readonly (readonly [string, string, string])[] = [
-    ["--text", "--surface", "text"],
-    ["--muted", "--surface", "less important text"],
-    ["--accent", "--surface", "links"],
-    ["--primary-fg", "--primary", "main buttons"],
-    ["--topbar-text", "--topbar", "title bar"],
-    ["--ask-fg", "--claude", "Ask AI button"],
+export function weakColors(theme: Theme): readonly string[] {
+  const c = theme.colors;
+  const e = theme.editor;
+  const status = STATUS[theme.base];
+  const pairs: readonly (readonly [string, readonly string[], string])[] = [
+    [c.text, [c.pageBackground, c.panelBackground, c.barBackground], "text"],
+    [c.mutedText, [c.pageBackground, c.panelBackground, c.barBackground], "less important text"],
+    [c.accent, [c.panelBackground], "links"],
+    [c.primaryButtonText, [c.primaryButton, c.primaryButtonHover], "main buttons"],
+    [c.titleBarText, [c.titleBar], "title bar"],
+    [c.askAiButtonText, [c.askAiButton], "Ask AI button"],
+    [status.prodText, [c.panelBackground, c.barBackground], "error messages"],
+    ...(["text", "keyword", "function", "string", "number", "comment", "operator"] as const).map((name) => [e[name], [e.background], `editor ${name}`] as const),
   ];
-  return pairs.filter(([front, back]) => contrastRatio(colors[front] ?? "", colors[back] ?? "") < 4.5).map(([, , name]) => name);
+  return pairs.filter(([front, backs]) => backs.some((back) => contrastRatio(front, back) < 4.5)).map(([, , name]) => name);
 }

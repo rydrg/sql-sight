@@ -95,6 +95,7 @@ export function setup(opts: { files?: MemoryFs; environment?: Environment; respo
   const savedPrefs: Preferences[] = [];
   const copied: string[] = [];
   const assistantStore = createAssistantStore(files, "C:\\data");
+  const themeWatching: boolean[] = [];
   const deps: HandlerDeps = {
     // Environment editing has its own tests (environmentHandlers.test.ts); here the list is fixed.
     environments: {
@@ -118,6 +119,7 @@ export function setup(opts: { files?: MemoryFs; environment?: Environment; respo
     assistant: assistantStore,
     preferences: createPreferencesStore(files, "C:\\data"),
     themes: createThemeStore(files, "C:\\data"),
+    watchThemes: (on) => { themeWatching.push(on); },
     openFolder: (path) => { openedFolders.push(path); return Promise.resolve(); },
     storage: { data: "C:\\data", autosave: "C:\\data\\autosave", metadata: "C:\\data\\metadata", history: "C:\\data\\history.db", logs: "C:\\data\\logs", themes: "C:\\data\\config\\themes" },
     onPreferencesSaved: (saved) => { savedPrefs.push(saved); },
@@ -164,7 +166,7 @@ export function setup(opts: { files?: MemoryFs; environment?: Environment; respo
       return () => (t += 25);
     })(),
   };
-  return { handlers: createHandlers(deps), openedFolders, savedPrefs, requests, files, store, written, dialogCalls, workspace, watched, savedSettings, opened, fetched, copied, assistantStore, sso, ssoRequests, windows, cleared, settingsWrites, closeAnswers };
+  return { handlers: createHandlers(deps), openedFolders, savedPrefs, requests, files, store, written, dialogCalls, workspace, watched, savedSettings, opened, fetched, copied, assistantStore, sso, ssoRequests, windows, cleared, settingsWrites, closeAnswers, themeWatching };
 }
 export const run = { requestId: "r1", environmentId: "env-dev", tabId: "tab-1", sql: "select a, b from t", binds: {} };
 

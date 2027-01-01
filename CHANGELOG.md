@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- New themes: Argon, Bromine, Iodine, Krypton and Sodium. Splash is now Argon. Themes are shown as cards, and **System** is the theme on first start.
+- Custom theme files have a new form: they start from a built-in theme (`extends`), can set the colors of the SQL editor, and use `schemaVersion` 2. Theme files from earlier versions are not read.
+- A new or changed theme file appears while **Settings > General** is open, and a file with a mistake is listed with the reason. The themes folder has a schema for code editors.
+- A custom theme can be deleted from its card, with a right-click or the Delete key. This deletes its file.
+- Buttons change color under the pointer.
+- Tabs are flat, with a line under the open one.
 - Run uses the selected text, or the statement at the cursor. A tab can have several statements, and the results show which one ran. A semicolon after a statement is no longer a problem.
 - Ask AI asks about that statement only, and not about the full tab.
 - Create Report checks the name of the personal folder before it writes, so it cannot write outside its own folder.

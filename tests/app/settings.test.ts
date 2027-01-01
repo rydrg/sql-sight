@@ -1,3 +1,5 @@
+import { existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppFolders, RunningApp } from "./helpers/app";
 
@@ -15,24 +17,63 @@ afterAll(async () => {
 
 const preference = (name: string): string => `(async () => (await sqlsight.getPreferences({})).value[${JSON.stringify(name)}])()`;
 const chooseTheme = (id: string): Promise<unknown> =>
-  app.evaluate(`(() => {
-    const field = document.querySelector('[aria-describedby="theme-note"]');
-    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(field, ${JSON.stringify(id)});
-    field.dispatchEvent(new Event("change", { bubbles: true }));
-  })()`);
+  app.evaluate(`document.querySelector('input[name="theme"][value=${JSON.stringify(id)}]').click()`);
+
+/** Save a theme and wait for it. It must differ from the saved one: otherwise the wait ends before the save does. */
+const saveTheme = async (id: string): Promise<void> => {
+  await chooseTheme(id);
+  await app.click("Save", ".settings-footer");
+  await app.see(id === "@system" ? preference("followSystemTheme") : `(async () => !(await ${preference("followSystemTheme")}) && (await ${preference("theme")}) === ${JSON.stringify(id)})()`);
+};
 
 describe("Settings", () => {
-  it("opens from the File menu, and has the Windows theme in the Theme list", async () => {
+  it("opens from the File menu, and has the Windows theme among the themes", async () => {
     await app.click("File", ".menubar");
     await app.click("Settings", "[role=menu]");
     await app.seeText(".settings h1", "General Settings");
-    await chooseTheme("@system");
-    await app.click("Save", ".settings-footer");
+    // System is saved from the start, so another theme goes first.
+    await saveTheme("dark");
+    await saveTheme("@system");
+    await saveTheme("dark");
+  });
+  it("deletes a custom theme from its right-click menu, after a question", async () => {
+    const file = join(folders.data, "config", "themes", "mine.json");
+    writeFileSync(file, JSON.stringify({ schemaVersion: 2, id: "mine", name: "Mine", extends: "dark" }));
+    await app.seeText(".theme-grid + .theme-grid, .settings-page", "Mine");
+    await app.evaluate(`document.querySelector('input[name="theme"][value="mine"]').closest("label").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 300, clientY: 300 }))`);
+    await app.click("Delete…", "[role=menu]");
+    expect(existsSync(file)).toBe(true);
+    await app.click("Delete", "[role=alertdialog]");
+    await app.see(`document.querySelector('input[name="theme"][value="mine"]') === null`);
+    expect(existsSync(file)).toBe(false);
+  });
+  it("goes back to System when the chosen custom theme is deleted with the Delete key", async () => {
+    const file = join(folders.data, "config", "themes", "mine.json");
+    const card = "document.querySelector('input[name=\"theme\"][value=\"mine\"]')";
+    writeFileSync(file, JSON.stringify({ schemaVersion: 2, id: "mine", name: "Mine", extends: "dark" }));
+    await app.see(`${card} !== null`);
+    await saveTheme("mine");
+    await app.evaluate(`${card}.focus()`);
+    await app.press("Delete");
+    await app.click("Keep it", "[role=alertdialog]");
+    await app.see("document.querySelector('[role=alertdialog]') === null");
+    expect(existsSync(file)).toBe(true);
+    await app.evaluate(`${card}.focus()`);
+    await app.press("Delete");
+    await app.click("Delete", "[role=alertdialog]");
     await app.see(preference("followSystemTheme"));
-    await chooseTheme("dark");
-    await app.click("Save", ".settings-footer");
-    await app.see(`${preference("followSystemTheme")}.then((v) => v === false)`);
-    await app.see(`${preference("theme")}.then((v) => v === "dark")`);
+    await app.see(`${card} === null && document.querySelector('input[name="theme"][value="@system"]').checked`);
+    expect(existsSync(file)).toBe(false);
+    // The tests after this one expect Dark.
+    await saveTheme("dark");
+  });
+  it("lists a theme file with a mistake, until the file is right", async () => {
+    const file = join(folders.data, "config", "themes", "wrong.json");
+    const text = (accent: string): string => JSON.stringify({ schemaVersion: 2, id: "wrong", name: "Wrong", extends: "dark", colors: { accent } });
+    writeFileSync(file, text("red"));
+    await app.seeText(".theme-rejected", "wrong.json: \"colors\" accent must be a color");
+    writeFileSync(file, text("#4DA6FF"));
+    await app.see("document.querySelector('.theme-rejected') === null && document.querySelector('input[name=\"theme\"][value=\"wrong\"]') !== null");
   });
   it("shows the paths in boxes of one width, which the arrow keys change", async () => {
     await app.click("Data and Diagnostics", ".settings-nav");

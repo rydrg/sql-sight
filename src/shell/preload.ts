@@ -4,11 +4,11 @@
  * no Node APIs, no way to name a channel the app does not define. The window then
  * calls `window.sqlsight.runQuery(...)` and so on.
  *
- * Besides the request functions it adds three listeners (EventApi). It must stay tiny and import only the channel table from core (bundled in).
+ * Besides the request functions it adds four listeners (EventApi). It must stay tiny and import only the channel table from core (bundled in).
  */
 
 import { contextBridge, ipcRenderer } from "electron";
-import { BEFORE_CLOSE_EVENT, FILES_CHANGED_EVENT, IPC_CHANNELS, METADATA_PROGRESS_EVENT } from "../core/ipc/contracts";
+import { BEFORE_CLOSE_EVENT, FILES_CHANGED_EVENT, IPC_CHANNELS, METADATA_PROGRESS_EVENT, THEMES_CHANGED_EVENT } from "../core/ipc/contracts";
 import type { EventApi, IpcApi, IpcChannelName, MetadataProgress } from "../core/ipc/contracts";
 
 const names = Object.keys(IPC_CHANNELS) as IpcChannelName[];
@@ -25,6 +25,15 @@ const events: EventApi = {
     ipcRenderer.on(FILES_CHANGED_EVENT, listener);
     return () => {
       ipcRenderer.removeListener(FILES_CHANGED_EVENT, listener);
+    };
+  },
+  onThemesChanged: (callback) => {
+    const listener = (): void => {
+      callback();
+    };
+    ipcRenderer.on(THEMES_CHANGED_EVENT, listener);
+    return () => {
+      ipcRenderer.removeListener(THEMES_CHANGED_EVENT, listener);
     };
   },
   onBeforeClose: (callback) => {

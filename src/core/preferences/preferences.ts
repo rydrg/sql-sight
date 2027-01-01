@@ -79,7 +79,7 @@ const ENVIRONMENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 export const DEFAULT_PREFERENCES: Preferences = {
   theme: DEFAULT_THEME_ID,
-  followSystemTheme: false,
+  followSystemTheme: true,
   interfaceSize: 100,
   editorFontSize: 13,
   editorFont: "consolas",

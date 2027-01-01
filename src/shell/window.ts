@@ -44,6 +44,8 @@ export function serveUi(uiRoot: string): void {
 /** Must match --topbar and the title bar height in styles.css, so the window buttons blend in. */
 export const TITLE_BAR_COLOR = "#141b2d";
 export const TITLE_BAR_HEIGHT = 48;
+/** The window buttons stop above the theme's line under the title bar, so the line runs the full width. */
+const BUTTONS_HEIGHT = TITLE_BAR_HEIGHT - 2;
 
 export interface WindowOptions {
   /** Size of the content in percent, from Settings > General. */
@@ -63,7 +65,7 @@ export interface WindowOptions {
  */
 export function applyInterfaceSize(win: BrowserWindow, percent: number): void {
   win.webContents.setZoomFactor(percent / 100);
-  win.setTitleBarOverlay({ height: Math.round((TITLE_BAR_HEIGHT * percent) / 100) });
+  win.setTitleBarOverlay({ height: Math.round((BUTTONS_HEIGHT * percent) / 100) });
 }
 
 export function createMainWindow(options: WindowOptions): BrowserWindow {
@@ -76,7 +78,7 @@ export function createMainWindow(options: WindowOptions): BrowserWindow {
     icon: options.iconPath,
     // The page draws its own title bar; Windows still draws the minimize, maximize and close buttons over it.
     titleBarStyle: "hidden",
-    titleBarOverlay: { color: TITLE_BAR_COLOR, symbolColor: "#ffffff", height: Math.round((TITLE_BAR_HEIGHT * options.interfaceSize) / 100) },
+    titleBarOverlay: { color: TITLE_BAR_COLOR, symbolColor: "#ffffff", height: Math.round((BUTTONS_HEIGHT * options.interfaceSize) / 100) },
     // Windows 11 draws its Mica material behind the page where the page is see-through; elsewhere this is ignored.
     backgroundMaterial: "mica",
     backgroundColor: TITLE_BAR_COLOR,

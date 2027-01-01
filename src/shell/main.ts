@@ -14,7 +14,7 @@ import type { BrowserWindow, IpcMainInvokeEvent } from "electron";
 import { ensureDataReadme } from "../core/storage/dataReadme";
 import { createHistoryService } from "../core/history/history";
 import type { HistoryService, HistorySettings } from "../core/history/history";
-import { BEFORE_CLOSE_EVENT, FILES_CHANGED_EVENT, METADATA_PROGRESS_EVENT } from "../core/ipc/contracts";
+import { BEFORE_CLOSE_EVENT, FILES_CHANGED_EVENT, METADATA_PROGRESS_EVENT, THEMES_CHANGED_EVENT } from "../core/ipc/contracts";
 import { createSenderCheck } from "../core/ipc/sender";
 import { BROWSER_FOLDER, resolveDataDir } from "../core/storage/dataDir";
 import { createAutosaveStore } from "./autosaveStore";
@@ -22,7 +22,7 @@ import { createCloseGuard } from "./closeGuard";
 import { FORGET_PASSWORDS_FLAG, forgetSavedPasswords } from "./cleanup";
 import { createCredentialStore } from "./credentialStore";
 import { createFolderWatcher } from "./folderWatcher";
-import type { WatchFolder } from "./folderWatcher";
+import type { FolderWatcher, WatchFolder } from "./folderWatcher";
 import { createEnvironmentStore } from "./environmentStore";
 import { createHandlers } from "./handlers";
 import { createDiagnosticLog } from "./diagnosticLog";
@@ -89,11 +89,13 @@ async function start(dataDir: { readonly path: string }): Promise<void> {
     watcher.on("error", onError);
     return watcher;
   };
+  let themeWatcher: FolderWatcher | null = null;
   const folderWatcher = createFolderWatcher(watchFolder, () => {
     if (mainWindow !== null && !mainWindow.isDestroyed()) mainWindow.webContents.send(FILES_CHANGED_EVENT);
   });
   app.once("before-quit", () => {
     folderWatcher.close();
+    themeWatcher?.close();
   });
   const workspace = createWorkspaceStore(fs, dataDir.path);
   if ((await workspace.load()).damaged) {
@@ -182,6 +184,15 @@ async function start(dataDir: { readonly path: string }): Promise<void> {
       themes: join(dataDir.path, "config", "themes"),
     },
     themes: themeStore,
+    watchThemes: (on) => {
+      themeWatcher?.close();
+      themeWatcher = null;
+      if (!on) return;
+      themeWatcher = createFolderWatcher(watchFolder, () => {
+        if (mainWindow !== null && !mainWindow.isDestroyed()) mainWindow.webContents.send(THEMES_CHANGED_EVENT);
+      });
+      themeWatcher.watchFolder(themeStore.folder);
+    },
     openFolder: async (path) => {
       const problem = await shell.openPath(path);
       if (problem !== "") throw new Error(problem);

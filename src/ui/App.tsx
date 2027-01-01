@@ -914,7 +914,7 @@ export function App() {
                     onMark={() => { openSearchRef.current("mark"); }}
                     docs={documents.docs}
                     activeId={active.id}
-                    theme={appTheme.theme.monacoTheme}
+                    theme={appTheme.theme}
                     look={look}
                     onEdit={(id, text) => {
                       dispatch({ type: "edit", id, text });

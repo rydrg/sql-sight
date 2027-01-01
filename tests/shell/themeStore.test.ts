@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { BUILT_IN_THEMES } from "../../src/core/themes/theme";
 import { parseThemeText } from "../../src/core/themes/themeFile";
-import { createThemeStore } from "../../src/shell/themeStore";
+import { MAX_THEME_FILE_CHARS, MAX_THEME_FILES, createThemeStore } from "../../src/shell/themeStore";
 import { MemoryFs } from "../helpers/memoryFs";
 
 const DIR = "C:\\data";
-const dark = BUILT_IN_THEMES[2] as (typeof BUILT_IN_THEMES)[number];
-const mine = { ...dark, id: "mine", name: "Mine", brandAccent: "#123456" };
+const theme = (id: string, name = id): string => JSON.stringify({ schemaVersion: 2, id, name, extends: "dark" });
 
 async function withFiles(files: Record<string, string>) {
   const fs = new MemoryFs();
@@ -17,64 +15,98 @@ async function withFiles(files: Record<string, string>) {
 }
 
 describe("theme store", () => {
-  it("looks in config\\themes and lists what is there", async () => {
+  it("looks in config\\themes and lists what is there, by name", async () => {
     const empty = createThemeStore(new MemoryFs(), DIR);
     expect(empty.folder).toBe("C:\\data\\config\\themes");
-    expect(await empty.list()).toEqual([]);
-    const store = await withFiles({ "mine.json": JSON.stringify(mine) });
-    expect(await store.list()).toEqual([mine]);
+    expect(await empty.list()).toEqual({ themes: [], rejected: [] });
+    const store = await withFiles({ "b.json": theme("b", "Beta"), "a.json": theme("a", "Alpha") });
+    expect((await store.list()).themes.map((t) => t.name)).toEqual(["Alpha", "Beta"]);
   });
-  it("skips files that are not valid themes, or are named wrongly", async () => {
+  it("says why a file is left out", async () => {
     const store = await withFiles({
-      "mine.json": JSON.stringify(mine),
+      "mine.json": theme("mine"),
       "bad.json": "{ nope",
-      "badcolour.json": JSON.stringify({ ...mine, id: "badcolour", brandAccent: "red" }),
-      "wrongname.json": JSON.stringify({ ...mine, id: "other" }),
-      "dark.json": JSON.stringify({ ...mine, id: "dark" }),
+      "big.json": " ".repeat(MAX_THEME_FILE_CHARS + 1),
+      "dark.json": theme("dark"),
+      "wrongname.json": theme("other"),
       "notes.txt": "hello",
     });
-    expect((await store.list()).map((t) => t.id)).toEqual(["mine"]);
+    const list = await store.list();
+    expect(list.themes.map((t) => t.id)).toEqual(["mine"]);
+    expect(list.rejected.map((r) => r.file)).toEqual(["bad.json", "big.json", "dark.json", "wrongname.json"]);
+    expect(list.rejected.map((r) => r.reason)).toEqual([
+      expect.stringContaining("not valid JSON"),
+      expect.stringContaining("too large"),
+      expect.stringContaining("built-in"),
+      expect.stringContaining("other.json"),
+    ]);
   });
-  it("lists themes by name", async () => {
-    const store = await withFiles({ "b.json": JSON.stringify({ ...mine, id: "b", name: "Beta" }), "a.json": JSON.stringify({ ...mine, id: "a", name: "Alpha" }) });
-    expect((await store.list()).map((t) => t.name)).toEqual(["Alpha", "Beta"]);
+  it("lists no more than the limit, and says so", async () => {
+    const files = Object.fromEntries(Array.from({ length: MAX_THEME_FILES + 1 }, (_, i) => [`t${String(i)}.json`, theme(`t${String(i)}`)]));
+    const list = await (await withFiles(files)).list();
+    expect(list.themes).toHaveLength(MAX_THEME_FILES);
+    expect(list.rejected).toHaveLength(1);
   });
 });
 
-describe("theme store: the example file", () => {
-  it("leaves example.json in the folder, a valid theme that is never listed", async () => {
+describe("theme store: deleting", () => {
+  it("deletes the file of a custom theme", async () => {
+    const store = await withFiles({ "mine.json": theme("mine"), "other.json": theme("other") });
+    expect(await store.remove("mine")).toBe(true);
+    expect((await store.list()).themes.map((t) => t.id)).toEqual(["other"]);
+    expect(await store.remove("mine")).toBe(false);
+  });
+  it("deletes nothing but a listed custom theme", async () => {
+    const store = await withFiles({ "broken.json": "{ nope", "wrongname.json": theme("other") });
+    for (const id of ["example", "dark", "theme.schema", "..\\mine", "broken", "wrongname", "other"]) expect(await store.remove(id)).toBe(false);
+    expect((await store.list()).rejected).toHaveLength(2);
+  });
+  it("keeps a file that is too large to be listed", async () => {
+    const store = await withFiles({ "big.json": `${theme("big")}${" ".repeat(MAX_THEME_FILE_CHARS)}` });
+    expect(await store.remove("big")).toBe(false);
+  });
+  it("keeps a file whose name differs only in capital letters, as Windows would find it", async () => {
+    /** As on Windows: a path finds a file whatever its capital letters are. */
+    class WindowsFs extends MemoryFs {
+      private actual(path: string): string {
+        return [...this.files.keys()].find((k) => k.toLowerCase() === path.toLowerCase()) ?? path;
+      }
+      override readText(path: string): Promise<string | null> {
+        return super.readText(this.actual(path));
+      }
+      override remove(path: string): Promise<void> {
+        return super.remove(this.actual(path));
+      }
+    }
+    const fs = new WindowsFs();
+    const store = createThemeStore(fs, DIR);
+    await fs.writeTextSynced(`${store.folder}\\Mine.json`, theme("mine"));
+    expect(await store.remove("mine")).toBe(false);
+    expect(fs.files.has(`${store.folder}\\Mine.json`)).toBe(true);
+  });
+});
+
+describe("theme store: the files of the app", () => {
+  it("leaves an example and a schema in the folder, neither of them listed", async () => {
     const fs = new MemoryFs();
     const store = createThemeStore(fs, DIR);
     await store.ensureFolder();
-    const text = await fs.readText(`${store.folder}\\example.json`);
-    expect(text).not.toBeNull();
-    expect(parseThemeText(text ?? "").ok).toBe(true);
-    expect(text).toContain("//");
-    expect(await store.list()).toEqual([]);
+    expect(parseThemeText((await fs.readText(`${store.folder}\\example.json`)) ?? "").ok).toBe(true);
+    expect(await fs.readText(`${store.folder}\\theme.schema.json`)).toContain("allowComments");
+    expect(await store.list()).toEqual({ themes: [], rejected: [] });
   });
-  it("does not list example.json however it is spelled, but lists a copy under its own name", async () => {
-    const store = await withFiles({ "Example.JSON": JSON.stringify({ ...mine, id: "example" }), "mine.json": JSON.stringify(mine) });
-    expect((await store.list()).map((t) => t.id)).toEqual(["mine"]);
-  });
-  it("replaces the plain example of earlier versions, and lists a commented copy of the template", async () => {
-    const fs = new MemoryFs();
-    const store = createThemeStore(fs, DIR);
-    await store.ensureFolder();
-    const file = `${store.folder}\\example.json`;
-    const template = (await fs.readText(file)) ?? "";
-    const older = { schemaVersion: 1, id: "example", name: "Example", base: "light", monacoTheme: "vs", chrome: { titleBarBg: "#0F6CBD", titleBarFg: "#FFFFFF", railBg: "#EEF3F8", askAiBg: "#C2410C", askAiFg: "#FFFFFF" }, brandAccent: "#0F6CBD", fluentOverrides: { colorBrandBackground: "#0F6CBD", colorNeutralBackground1: "#FFFFFF", colorNeutralStroke2: "#DCE3EA" } };
-    await fs.writeTextSynced(file, `${JSON.stringify(older, null, 2)}\n`);
-    await store.ensureFolder();
-    expect(await fs.readText(file)).toBe(template);
-    await fs.writeTextSynced(`${store.folder}\\copy.json`, template.replace('"id": "example"', '"id": "copy"').replace('"name": "Example"', '"name": "Copy"'));
-    expect((await store.list()).map((x) => x.id)).toEqual(["copy"]);
-  });
-  it("keeps edits made to example.json", async () => {
+  it("keeps edits to the example, and puts the schema right", async () => {
     const fs = new MemoryFs();
     const store = createThemeStore(fs, DIR);
     await store.ensureFolder();
     await fs.writeTextSynced(`${store.folder}\\example.json`, "{ my notes }");
+    await fs.writeTextSynced(`${store.folder}\\theme.schema.json`, "{}");
     await store.ensureFolder();
     expect(await fs.readText(`${store.folder}\\example.json`)).toBe("{ my notes }");
+    expect(await fs.readText(`${store.folder}\\theme.schema.json`)).toContain("allowComments");
+  });
+  it("does not list the example however it is spelled", async () => {
+    const store = await withFiles({ "Example.JSON": theme("example") });
+    expect((await store.list()).themes).toEqual([]);
   });
 });

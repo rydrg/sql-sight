@@ -7,7 +7,8 @@ import type { EditorAction } from "../logic/editorActions";
 import { createEditorSearch, MarkStore } from "../editorSearch";
 import type { EditorSearch } from "../editorSearch";
 import { publishEditorStats } from "../logic/editorStats";
-import type { MonacoThemeName } from "../../core/themes/theme";
+import type { Theme } from "../../core/themes/theme";
+import { editorThemeData } from "../logic/editorTheme";
 import { lookOptions, tabOptions } from "../logic/editorLook";
 import type { EditorLook } from "../logic/editorLook";
 
@@ -18,18 +19,8 @@ declare global {
   }
 }
 
-/** High contrast with the SQL keywords in bright cyan. */
-const HIGH_CONTRAST = "sqlsight-hc";
-monaco.editor.defineTheme(HIGH_CONTRAST, {
-  base: "hc-black",
-  inherit: true,
-  rules: [
-    { token: "keyword.sql", foreground: "1AEBFF" },
-    { token: "keyword", foreground: "1AEBFF" },
-    { token: "operator.sql", foreground: "1AEBFF" },
-  ],
-  colors: { "editor.background": "#000000", "editor.selectionBackground": "#1AEBFF55", "editor.lineHighlightBorder": "#1AEBFF" },
-});
+/** The editor theme drawn from the app theme. It is defined again whenever that changes. */
+const THEME_NAME = "sqlsight";
 
 window.MonacoEnvironment = { getWorker: () => new Worker("./editor.worker.js") };
 
@@ -44,7 +35,7 @@ interface Props {
   /** Every open tab. A tab's text is read once, when its editor model is first made; after that the model owns it. */
   readonly docs: readonly { readonly id: string; readonly text: string; readonly revision: number; readonly view: { readonly line: number; readonly column: number; readonly scrollTop: number } | null }[];
   readonly activeId: string;
-  readonly theme: MonacoThemeName;
+  readonly theme: Theme;
   readonly look: EditorLook;
   readonly onEdit: (id: string, text: string) => void;
   /** Where the cursor and scroll are in the shown tab (reported a moment after they stop moving). */
@@ -340,7 +331,8 @@ export function EditorPane({ docs, activeId, theme, look, onEdit, onView, onRun,
   }, [look]);
 
   useEffect(() => {
-    monaco.editor.setTheme(theme === "hc-black" ? HIGH_CONTRAST : theme);
+    monaco.editor.defineTheme(THEME_NAME, editorThemeData(theme));
+    monaco.editor.setTheme(THEME_NAME);
   }, [theme]);
 
   return <div className="editor-host" ref={host} />;

@@ -21,7 +21,8 @@ import { MAX_HISTORY_ENTRIES, MAX_PAGE_SIZE, MAX_RETENTION_DAYS } from "../histo
 import type { HistoryEntry, HistorySettings } from "../history/history";
 import { validateAssistantSettings } from "../assistant/assistant";
 import { ROW_LIMIT_RANGE, TIMEOUT_SECONDS_RANGE, validatePreferences } from "../preferences/preferences";
-import type { ThemeFile } from "../themes/theme";
+import { THEME_ID } from "../themes/theme";
+import type { Theme } from "../themes/theme";
 import type { Preferences } from "../preferences/preferences";
 import type { AssistantSettings, TableColumns } from "../assistant/assistant";
 import { APPLICATION_IDS, validateMetadataSettings } from "../metadata/names";
@@ -73,6 +74,8 @@ export const IPC_CHANNELS = {
   getColumns: "sqlsight:getColumns",
   listThemes: "sqlsight:listThemes",
   openThemesFolder: "sqlsight:openThemesFolder",
+  watchThemes: "sqlsight:watchThemes",
+  deleteTheme: "sqlsight:deleteTheme",
   exitApp: "sqlsight:exitApp",
   getStoragePaths: "sqlsight:getStoragePaths",
   readClipboard: "sqlsight:readClipboard",
@@ -105,6 +108,8 @@ export type IpcChannelName = keyof typeof IPC_CHANNELS;
  * authority on what changed.
  */
 export const FILES_CHANGED_EVENT = "sqlsight:filesChanged";
+/** Something changed in the themes folder while it is watched. It carries no data. */
+export const THEMES_CHANGED_EVENT = "sqlsight:themesChanged";
 
 /** The shell also reports how far a metadata load has got. It carries counts only, never names or queries. */
 export const METADATA_PROGRESS_EVENT = "sqlsight:metadataProgress";
@@ -122,6 +127,7 @@ export const BEFORE_CLOSE_EVENT = "sqlsight:beforeClose";
 /** The listener the preload adds beside the request functions. It hands the callback nothing and returns a way to stop listening. */
 export interface EventApi {
   onFilesChanged(callback: () => void): () => void;
+  onThemesChanged(callback: () => void): () => void;
   onMetadataProgress(callback: (progress: MetadataProgress) => void): () => void;
   onBeforeClose(callback: (mayAsk: boolean) => void): () => void;
 }
@@ -434,6 +440,8 @@ export interface IpcRequests {
   readonly getColumns: GetColumnsRequest;
   readonly listThemes: Record<string, never>;
   readonly openThemesFolder: Record<string, never>;
+  readonly watchThemes: { readonly on: boolean };
+  readonly deleteTheme: { readonly id: string };
   readonly exitApp: Record<string, never>;
   readonly getStoragePaths: Record<string, never>;
   readonly readClipboard: Record<string, never>;
@@ -543,11 +551,15 @@ export interface IpcResponses {
   /** `incomplete` is true when some part of the list was cut off by the row limit. `columnTables` is how many tables and views had their columns loaded in this run. */
   readonly refreshMetadata: IpcResult<{ readonly loadedAt: string; readonly tableCount: number; readonly incomplete: boolean; readonly columnTables: number }>;
   readonly getColumns: IpcResult<{ readonly names: readonly string[] }>;
-  /** The custom themes found in the themes folder. Built-in themes are not listed. */
-  readonly listThemes: IpcResult<{ readonly themes: readonly ThemeFile[] }>;
+  /** The custom themes found in the themes folder, and the files that are left out. Built-in themes are not listed. */
+  readonly listThemes: IpcResult<{ readonly themes: readonly Theme[]; readonly rejected: readonly { readonly file: string; readonly reason: string }[] }>;
   /** Colours for the window's own minimize, maximize and close buttons. */
   readonly applyWindowColours: IpcResult<null>;
   readonly openThemesFolder: IpcResult<null>;
+  /** Watch the themes folder, or stop. Only Settings, General asks for it. */
+  readonly watchThemes: IpcResult<null>;
+  /** Delete the file of a custom theme. The window names it by ID. */
+  readonly deleteTheme: IpcResult<null>;
   /** File, Exit: the same as the X of the window, so the text is saved first. */
   readonly exitApp: IpcResult<null>;
   readonly getStoragePaths: IpcResult<StoragePaths>;
@@ -823,6 +835,8 @@ export const requestValidators: { readonly [K in IpcChannelName]: (payload: unkn
   clearMetadata: (p) => readRequest(p, ["environmentId"], (r) => ({ environmentId: r.string("environmentId", ID) })),
   listThemes: (p) => readRequest(p, [], () => ({})),
   openThemesFolder: (p) => readRequest(p, [], () => ({})),
+  watchThemes: (p) => readRequest(p, ["on"], (r) => ({ on: r.boolean("on") })),
+  deleteTheme: (p) => readRequest(p, ["id"], (r) => ({ id: r.string("id", { min: 1, max: 40, pattern: THEME_ID, patternHint: "must be the ID of a theme" }) })),
   exitApp: (p) => readRequest(p, [], () => ({})),
   getStoragePaths: (p) => readRequest(p, [], () => ({})),
   readClipboard: (p) => readRequest(p, [], () => ({})),

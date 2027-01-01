@@ -44,6 +44,8 @@ const good = {
   getColumns: { requestId: "r10", environmentId: "env-dev", table: "PER_ALL_PEOPLE_F" },
   listThemes: {},
   openThemesFolder: {},
+  watchThemes: { on: true },
+  deleteTheme: { id: "mine" },
   exitApp: {},
   getStoragePaths: {},
   readClipboard: {},
@@ -420,7 +422,7 @@ describe("Ask AI requests", () => {
     expect(fails("askAssistant", { question: "x".repeat(LIMITS.questionChars + 1) })).toContain("question");
   });
   it("checks the preferences like the saved file does", () => {
-    const base = { theme: "splash", followSystemTheme: false, interfaceSize: 100, editorFontSize: 13, editorFont: "consolas", tabKey: "spaces2", wordWrap: false, lineNumbers: true, indentGuides: true, formatIndent: 2, format: { keywordCase: "preserve", commaPosition: "end", logicalOperator: "before", indentStyle: "standard", denseOperators: false, useTabs: false, expressionWidth: 50 }, showToolbar: true, showWhitespace: false, newTabEnvironmentId: null, rowLimit: 50, timeoutSeconds: 60, startPanelHidden: false, panelWidth: 260, resultsHeight: 280, diagnosticsEnabled: true };
+    const base = { theme: "argon", followSystemTheme: false, interfaceSize: 100, editorFontSize: 13, editorFont: "consolas", tabKey: "spaces2", wordWrap: false, lineNumbers: true, indentGuides: true, formatIndent: 2, format: { keywordCase: "preserve", commaPosition: "end", logicalOperator: "before", indentStyle: "standard", denseOperators: false, useTabs: false, expressionWidth: 50 }, showToolbar: true, showWhitespace: false, newTabEnvironmentId: null, rowLimit: 50, timeoutSeconds: 60, startPanelHidden: false, panelWidth: 260, resultsHeight: 280, diagnosticsEnabled: true };
     const save = (over: Record<string, unknown>) => validateRequest("savePreferences", { preferences: { ...base, ...over } }).ok;
     expect(save({})).toBe(true);
     expect(save({ theme: "light", editorFontSize: 10, formatIndent: 4, newTabEnvironmentId: "env-1" })).toBe(true);
@@ -475,6 +477,15 @@ describe("theme messages", () => {
   });
   it("takes no fields to list themes", () => {
     expect(validateRequest("listThemes", { extra: 1 }).ok).toBe(false);
+  });
+  it("takes only a theme ID to delete, never a path", () => {
+    expect(validateRequest("deleteTheme", { id: "mine" }).ok).toBe(true);
+    for (const id of ["..\\mine", "a/b", "mine.json", "", 1]) expect(validateRequest("deleteTheme", { id }).ok).toBe(false);
+  });
+  it("takes only on or off to watch the themes folder", () => {
+    expect(validateRequest("watchThemes", { on: false }).ok).toBe(true);
+    expect(validateRequest("watchThemes", { on: "yes" }).ok).toBe(false);
+    expect(validateRequest("watchThemes", { on: true, folder: "C:\\" }).ok).toBe(false);
   });
 });
 

@@ -84,6 +84,8 @@ export interface HandlerDeps {
   readonly preferences: PreferencesStore;
   /** Custom themes kept as JSON files. */
   readonly themes: ThemeStore;
+  /** Watch the themes folder, or stop watching it. */
+  watchThemes(on: boolean): void;
   /** Records how sign-in and requests went, without secrets. Optional: no log when it is missing. */
   readonly diagnostics?: DiagnosticSink;
   /** Where the app keeps its files. Optional: Settings shows nothing when it is missing. */
@@ -581,7 +583,19 @@ export function createHandlers(deps: HandlerDeps): Handlers {
     },
 
     async listThemes() {
-      return succeed({ themes: await deps.themes.list().catch(() => []) });
+      return succeed(await deps.themes.list().catch(() => ({ themes: [], rejected: [] })));
+    },
+
+    async deleteTheme({ id }) {
+      const removed = await deps.themes.remove(id).catch(() => null);
+      if (removed === null) return fail("io", "The theme file could not be deleted.");
+      return removed ? succeed(null) : fail("io", "That custom theme is no longer in the themes folder.");
+    },
+
+    async watchThemes({ on }) {
+      if (on) await deps.themes.ensureFolder().catch(() => undefined);
+      deps.watchThemes(on);
+      return succeed(null);
     },
 
     async checkForUpdates() {
