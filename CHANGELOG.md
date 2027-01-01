@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Create Report checks the name of the personal folder before it writes, so it cannot write outside its own folder.
+- Create Report asks the user to sign in again when BI Publisher answers with a login page. Before, this could look like a success.
+- Create Report sends nothing more after Cancel, also while it waits for BI Publisher to delete an old file.
+- A report path with `..`, an empty part or a backslash is refused with each sign-in method.
+
 ## 0.5.1
 
 - Browser sign-in (SSO) now runs queries. SQL Sight opens the report at its own address with the browser sign-in, because the service it used before accepts only a user name and password.

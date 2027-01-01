@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readCatalogPage, readCatalogReply, readUploadFormReply, uploadForm, uploadMessage } from "../../../src/core/bip/catalog";
+import { isPersonalFolder, readCatalogPage, readCatalogReply, readUploadFormReply, uploadForm, uploadMessage } from "../../../src/core/bip/catalog";
 import type { HttpRequest, HttpResponse, HttpTransport } from "../../../src/core/bip/client";
 import { publishReport } from "../../../src/core/bip/publish";
 import { readXml } from "../../../src/core/bip/xmlSafe";
@@ -54,6 +54,19 @@ describe("creating the report with browser sign-in", () => {
     for (const form of forms) expect(form).toContain('name="overwrite"\r\n\r\ny\r\n');
     expect(s.requests[0]).toMatchObject({ method: "GET" });
   });
+  it.each(["/~user%2F..%2F..%2FCustom", "/~user%5C..%5CCustom", "/~..", "/~user%252F..", "/~user%0A"])("writes nothing when the catalog names the personal folder %s", async (home) => {
+    const page = { status: 200, body: PAGE.replace("/~first.last%40example.com", home) };
+    const s = server({ page });
+    expect(await go(s, sso, mine)).toMatchObject({ ok: false, error: { kind: "config" } });
+    expect(s.requests).toHaveLength(1);
+    // Custom does not use that folder.
+    expect((await go(server({ page }), sso, custom)).ok).toBe(true);
+  });
+  it("asks to sign in again when a login page comes instead of the upload's answer", async () => {
+    const s = server({ upload: () => ({ status: 200, body: '<html><input type="password"></html>' }) });
+    expect(await go(s, sso, custom)).toMatchObject({ ok: false, error: { kind: "auth" } });
+    expect(s.uploads()).toBe(1);
+  });
   it("writes to the SQL Sight folder under Custom", async () => {
     const s = server();
     expect(await go(s, sso, custom)).toEqual({ ok: true, value: { reportPath: "/Custom/SQL Sight/SQLSight_Report_v1.xdo" } });
@@ -105,6 +118,11 @@ describe("creating the report with Basic Auth", () => {
     expect(steps(s)).toEqual(["createFolder /~first.last/SQL Sight", `uploadObject ${DM}`, `uploadObject ${REPORT}`]);
     expect(s.requests[1]?.body).toContain("<v2:objectType>xdmz</v2:objectType>");
   });
+  it.each(["a/../../Custom", "..", "a\\b", "a%2Fb", " "])("sends nothing for My Folders when the user name is %j", async (username) => {
+    const s = server();
+    expect(await go(s, { ...basic, username }, mine)).toMatchObject({ ok: false, error: { kind: "config" } });
+    expect(s.requests).toHaveLength(0);
+  });
   it("goes on when the folder is there already, and stops when the sign-in is refused", async () => {
     expect((await go(server({ folder: exists }), basic, custom)).ok).toBe(true);
     const refused = server({ folder: { status: 401, body: "" } });
@@ -138,6 +156,17 @@ describe("creating the report with Basic Auth", () => {
     setTimeout(() => { c.abort(); }, 50);
     expect(await publishReport(transport, basic, mine, c.signal)).toMatchObject({ ok: false, error: { kind: "cancelled" } });
   });
+  it("does not read the password again after Cancel, and says that the old object is gone", async () => {
+    const c = new AbortController();
+    const s = server({ upload: () => exists });
+    let reads = 0;
+    const counted = { ...basic, getPassword: () => { reads += 1; return Promise.resolve("PW-SECRET"); } };
+    const r = await go(s, counted, mine, c.signal, () => { c.abort(); return Promise.resolve(); });
+    expect(r).toMatchObject({ ok: false, error: { kind: "cancelled" } });
+    expect(!r.ok && r.error.message).toContain("The old SQLSight_DM_v1 was deleted");
+    // The folder, the upload, the delete and the upload after it.
+    expect([reads, s.requests.length]).toEqual([4, 4]);
+  });
   it("deletes nothing when an upload fails for another reason", async () => {
     const s = server({ upload: () => ({ status: 500, body: fault("No access") }) });
     expect((await go(s, basic, mine)).ok).toBe(false);
@@ -170,8 +199,22 @@ describe("catalog requests and replies", () => {
   it("takes only a clear success as success", () => {
     expect(readCatalogReply("uploadObject", 200, uploaded).ok).toBe(true);
     for (const [status, body] of [[200, ""], [200, "<html>"], [500, uploaded], [401, ""], [200, fault("no")]] as const) expect(readCatalogReply("uploadObject", status, body).ok).toBe(false);
-    expect(readUploadFormReply(200, "").ok).toBe(true);
-    for (const [status, body] of [[200, "<error>x</error>"], [302, ""], [403, ""]] as const) expect(readUploadFormReply(status, body).ok).toBe(false);
+    expect(readUploadFormReply({ status: 200, text: "" }).ok).toBe(true);
+    expect(readUploadFormReply({ status: 200, text: "<html><title>Catalog</title></html>" }).ok).toBe(true);
+    for (const reply of [{ status: 200, text: "<error>x</error>" }, { status: 403, text: "" }, { status: 302, text: "", redirectPath: "/xmlpserver/deny.jsp" }]) expect(readUploadFormReply(reply)).toMatchObject({ ok: false, error: { kind: "fault" } });
+  });
+  it.each([
+    { status: 401, text: "" },
+    { status: 302, text: "" },
+    { status: 302, text: "", redirectPath: "/oam/server/sign-in" },
+    { status: 200, text: '<html><input type="password"></html>' },
+    { status: 200, text: "<!DOCTYPE html><html><title>Sign In</title></html>" },
+  ])("does not take a login page as a successful upload: %j", (reply) => {
+    expect(readUploadFormReply(reply)).toMatchObject({ ok: false, error: { kind: "auth" } });
+  });
+  it("knows a personal folder from any other path", () => {
+    for (const good of ["/~first.last", "/~first.last@example.com", "/~o'neil", "/~a b"]) expect(isPersonalFolder(good)).toBe(true);
+    for (const bad of ["/~", "/~.", "/~..", "/~a/../../Custom", "/~a/b", "/~a\\..\\b", "/~a%2Fb", "/~a\nb", "/~a\u0000b", "/Custom", "~a", ""]) expect(isPersonalFolder(bad)).toBe(false);
   });
 });
 

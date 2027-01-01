@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { basicAuthHeader, buildEndpointUrl, buildRunReportRequest, escapeXml, validateReportPath } from "../../../src/core/bip/request";
+import { basicAuthHeader, buildEndpointUrl, buildRunReportRequest, buildWssRequest, escapeXml, pathPartProblem, validateReportPath } from "../../../src/core/bip/request";
 import { decodeBase64Utf8 } from "../../../src/core/util/base64";
 
 const base = { reportPath: "/Custom/Test/Report.xdo", sql: "select 1 from dual", username: "user.one", password: "pa<ss>&'\"word" };
@@ -27,6 +27,20 @@ describe("validateReportPath", () => {
   it("rejects the /Shared Folders prefix, relative paths, empty and control characters", () => {
     for (const bad of ["/Shared Folders/Custom/R.xdo", "/shared folders/x", "Custom/R.xdo", "", "/a\u0000b", `/${"a".repeat(600)}`]) {
       expect(validateReportPath(bad)?.kind).toBe("config");
+    }
+  });
+});
+
+describe("pathPartProblem", () => {
+  const BAD = ["/Custom/../R.xdo", "/Custom/./R.xdo", "/Custom//R.xdo", "/Custom/", "/Custom\\..\\R.xdo", "/Custom/a\nb.xdo"];
+  it("accepts plain names, also with dots, spaces and a personal folder", () => {
+    for (const good of ["/Custom/SQL Sight/Report.xdo", "/~first.last@example.com/a..b/R.xdo"]) expect(pathPartProblem(good)).toBeNull();
+  });
+  it("refuses a path that could lead to another place, with each sign-in method", () => {
+    for (const path of BAD) {
+      expect(pathPartProblem(path)?.kind).toBe("config");
+      expect(buildRunReportRequest({ ...base, reportPath: path }).ok).toBe(false);
+      expect(buildWssRequest("https://tenant.example.com", path, base.sql).ok).toBe(false);
     }
   });
 });

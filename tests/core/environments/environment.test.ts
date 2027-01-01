@@ -18,6 +18,9 @@ describe("environments file", () => {
     expect(validateEnvironmentsFile(file()).ok).toBe(true);
     expect(validateEnvironmentsFile({ schemaVersion: 1, environments: [] }).ok).toBe(true);
   });
+  it("still opens an older file whose report path is refused at a run, so that the list stays readable", () => {
+    expect(validateEnvironmentsFile(file({ reportPath: "/Custom//Proxy.xdo" })).ok).toBe(true);
+  });
   it("carries no password field and refuses one", () => {
     const r = validateEnvironmentsFile(file({ password: "x" }));
     expect(r.ok).toBe(false);

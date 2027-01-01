@@ -5,12 +5,12 @@
  * catalog is changed.
  */
 
-import { CATALOG_PAGE, CATALOG_SERVICE, createFolderMessage, deleteMessage, FOLDER_NAME, isExistsError, readCatalogPage, readCatalogReply, readUploadFormReply, uploadForm, uploadMessage } from "./catalog";
+import { CATALOG_PAGE, CATALOG_SERVICE, createFolderMessage, deleteMessage, FOLDER_NAME, isExistsError, isPersonalFolder, readCatalogPage, readCatalogReply, readUploadFormReply, uploadForm, uploadMessage } from "./catalog";
 import type { CatalogOperation, CatalogPage, ObjectKind } from "./catalog";
 import { bodyText, createBipClient } from "./client";
 import type { BipConnection, HttpRequest, HttpResponse, HttpTransport } from "./client";
 import { err, ok } from "./errors";
-import type { Result } from "./errors";
+import type { BipError, Result } from "./errors";
 import { SIGN_IN_EXPIRED } from "./reportAddress";
 import { DATA_MODEL_NAME, dataModelFile, REPORT_NAME, reportFile } from "./reportFiles";
 import { buildEndpointUrl, CONTENT_TYPE, SOAP_ACTION } from "./request";
@@ -23,6 +23,7 @@ export interface Published {
   readonly reportPath: string;
 }
 
+const STOPPED: BipError = { kind: "cancelled", message: "SQL Sight stopped. Look in BI Publisher to see if the report was created." };
 const STEP_MS = 60_000;
 /** BI Publisher can say for some seconds after a delete that the object still exists. These are the waits before each new try. */
 const DELETE_WAITS_MS = [1_000, 2_000, 3_000, 4_000, 5_000, 5_000] as const;
@@ -58,7 +59,7 @@ export async function publishReport(transport: HttpTransport, connection: Omit<B
     try {
       return ok(await transport.post({ ...rest, url: `${origin}${address}`, signal: AbortSignal.any([signal, limit]) }));
     } catch {
-      if (signal.aborted) return err({ kind: "cancelled", message: "SQL Sight stopped. Look in BI Publisher to see if the report was created." });
+      if (signal.aborted) return err(STOPPED);
       if (limit.aborted) return err({ kind: "timeout", message: "BI Publisher did not answer in time. Look there to see if the report was created." });
       return err({ kind: "network", message: "Cannot connect to BI Publisher. Check the tenant address and the network." });
     }
@@ -74,7 +75,9 @@ export async function publishReport(transport: HttpTransport, connection: Omit<B
   }
 
   const username = connection.username.trim();
-  const home = session ? decoded(page?.home ?? null) : username === "" ? null : `/~${username}`;
+  const personal = session ? decoded(page?.home ?? null) : `/~${username}`;
+  // Checked after decoding, because "%2F" becomes a "/".
+  const home = personal !== null && isPersonalFolder(personal) ? personal : null;
   if (place === "my_folders" && home === null) return err({ kind: "config", message: "SQL Sight could not find your My Folders in BI Publisher. Choose Custom instead." });
   const folder = place === "custom" ? CUSTOM_FOLDER : `${home ?? ""}/${FOLDER_NAME}`;
 
@@ -100,7 +103,7 @@ export async function publishReport(transport: HttpTransport, connection: Omit<B
       const target = place === "my_folders" ? `${page.home ?? ""}/${FOLDER_NAME}` : folder;
       const form = uploadForm(page.token, target, `${name}.${kind}z`, file, `sqlsight-${crypto.randomUUID()}`);
       const reply = await send({ address: form.address, headers: { "Content-Type": form.contentType }, body: "", bytes: form.bytes });
-      return reply.ok ? readUploadFormReply(reply.value.status, bodyText(reply.value)) : err(reply.error);
+      return reply.ok ? readUploadFormReply({ status: reply.value.status, text: bodyText(reply.value), redirectPath: reply.value.redirectPath }) : err(reply.error);
     }
     const add = () => callCatalog("uploadObject", (password) => uploadMessage(path, kind, file, connection.username, password));
     const first = await add();
@@ -113,7 +116,8 @@ export async function publishReport(transport: HttpTransport, connection: Omit<B
     for (const ms of DELETE_WAITS_MS) {
       if (second.ok || !isExistsError(second.error)) break;
       await wait(ms, signal);
-      second = await add();
+      // After Cancel the password is not read again, and nothing is sent.
+      second = signal.aborted ? err(STOPPED) : await add();
     }
     if (!second.ok && isExistsError(second.error)) return err({ kind: "fault", message: `BI Publisher has not finished deleting the old ${name}. Wait a minute, then try again. If it is still at ${path}, delete it there first.` });
     return second.ok ? second : err({ ...second.error, message: `The old ${name} was deleted, but the new one was not added. Try again. ${second.error.message}` });

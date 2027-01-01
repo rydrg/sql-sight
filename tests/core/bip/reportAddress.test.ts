@@ -27,13 +27,12 @@ describe("the report's own address", () => {
     ["/~first.last@example.com/My Reports/Report.xdo", "/xmlpserver/~first.last%40example.com/My%20Reports/Report.xdo"],
     ["/Custom/a?b=c#d/Report.xdo", "/xmlpserver/Custom/a%3Fb%3Dc%23d/Report.xdo"],
     ["/Custom/%2e%2e/Report.xdo", "/xmlpserver/Custom/%252e%252e/Report.xdo"],
-    ["/Custom/a\\b/Report.xdo", "/xmlpserver/Custom/a%5Cb/Report.xdo"],
   ])("encodes %s", (path, wanted) => {
     const r = build(path);
     expect(r.ok && r.url).toBe(`${TENANT}${wanted}`);
   });
 
-  it.each(["/../fscmUI/page", "/Custom/../../x.xdo", "/Custom/./x.xdo", "//evil.example.com/x.xdo", "/Custom//x.xdo", "/", "Custom/x.xdo", "/Shared Folders/Custom/x.xdo", "/Custom/\uD800.xdo"])(
+  it.each(["/../fscmUI/page", "/Custom/../../x.xdo", "/Custom/./x.xdo", "//evil.example.com/x.xdo", "/Custom//x.xdo", "/Custom/a\\b/x.xdo", "/", "Custom/x.xdo", "/Shared Folders/Custom/x.xdo", "/Custom/\uD800.xdo"])(
     "refuses %j",
     (path) => {
       expect(errorOf(build(path)).kind).toBe("config");

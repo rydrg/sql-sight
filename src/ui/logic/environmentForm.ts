@@ -4,7 +4,7 @@
  * checks exist so the person sees a clear message next to the right field.
  */
 
-import { buildEndpointUrl, myFoldersProblem, validateReportPath } from "../../core/bip/request";
+import { buildEndpointUrl, myFoldersProblem, pathPartProblem, validateReportPath } from "../../core/bip/request";
 import { usesPassword } from "../../core/environments/environment";
 import type { AuthMode, EnvironmentType } from "../../core/environments/environment";
 import { sameServer } from "../../core/sso/hosts";
@@ -71,7 +71,7 @@ export function checkForm(form: EnvironmentForm, id?: string, noReportYet = fals
   if (reportPath === "") {
     if (!noReportYet) errors.reportPath = "Enter the proxy report path, or create the report.";
   } else {
-    const problem = validateReportPath(reportPath) ?? myFoldersProblem(reportPath);
+    const problem = validateReportPath(reportPath) ?? pathPartProblem(reportPath) ?? myFoldersProblem(reportPath);
     if (problem !== null) errors.reportPath = problem.message;
     else if (reportPath.length > 300) errors.reportPath = "The path is too long.";
   }

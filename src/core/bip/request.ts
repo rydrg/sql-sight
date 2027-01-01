@@ -94,15 +94,23 @@ export function buildEndpointUrl(tenantUrl: string): EndpointResult {
   return { ok: true, url: `${parsed.origin}${SERVICE_PATH}` };
 }
 
+const BAD_PATH: BipError = { kind: "config", message: "The report path must start with / and be a valid BI Publisher path." };
+
 /** Checks the BI Publisher report path. Returns an error, or null when the path is fine. */
 export function validateReportPath(path: string): BipError | null {
-  if (path.length === 0 || path.length > 512 || !path.startsWith("/") || !isValidXmlText(path)) {
-    return { kind: "config", message: "The report path must start with / and be a valid BI Publisher path." };
-  }
+  if (path.length === 0 || path.length > 512 || !path.startsWith("/") || !isValidXmlText(path)) return BAD_PATH;
   if (path.toLowerCase().startsWith("/shared folders/")) {
     return { kind: "config", message: "Remove /Shared Folders from the start of the report path. Example: /Custom/Folder/Report.xdo." };
   }
   return null;
+}
+
+/**
+ * Each part of the path must be a plain name: "." and ".." would lead to another place, and so could a backslash.
+ * Checked in the form and before a run, not when saved environments are loaded: one refused path there would make the whole list unreadable.
+ */
+export function pathPartProblem(path: string): BipError | null {
+  return /[\\\t\r\n]/.test(path) || path.slice(1).split("/").some((part) => part === "" || part === "." || part === "..") ? BAD_PATH : null;
 }
 
 /**
@@ -132,7 +140,7 @@ export type RequestResult =
  * (the service requires it), so it must never be logged.
  */
 export function buildRunReportRequest(p: RunReportParams): RequestResult {
-  const pathError = validateReportPath(p.reportPath);
+  const pathError = validateReportPath(p.reportPath) ?? pathPartProblem(p.reportPath);
   if (pathError !== null) return { ok: false, error: pathError };
   if (p.username === "" || p.password === "") {
     return { ok: false, error: { kind: "config", message: "A user name and password are required." } };
@@ -164,7 +172,7 @@ export const WSS_CONTENT_TYPE = "application/soap+xml; charset=utf-8";
 export function buildWssRequest(tenantUrl: string, reportPath: string, sql: string): { readonly ok: true; readonly url: string; readonly body: string } | { readonly ok: false; readonly error: BipError } {
   const endpoint = buildEndpointUrl(tenantUrl);
   if (!endpoint.ok) return endpoint;
-  const pathError = validateReportPath(reportPath);
+  const pathError = validateReportPath(reportPath) ?? pathPartProblem(reportPath);
   if (pathError !== null) return { ok: false, error: pathError };
   const body =
     `<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope" xmlns:pub="${WSS_NAMESPACE}"><soap:Header/><soap:Body><pub:runReport><pub:reportRequest>` +

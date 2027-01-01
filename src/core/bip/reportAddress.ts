@@ -10,7 +10,7 @@
 
 import { err } from "./errors";
 import type { BipError, Result } from "./errors";
-import { buildEndpointUrl, EXPLAIN_PARAMETER, sqlParameters, validateReportPath } from "./request";
+import { buildEndpointUrl, EXPLAIN_PARAMETER, pathPartProblem, sqlParameters, validateReportPath } from "./request";
 import { parseRowset } from "./rowset";
 import type { QueryResult } from "./rowset";
 import { classifyFault, NO_REPORT_ACCESS } from "./soapResponse";
@@ -42,14 +42,11 @@ export type ReportRequest =
 export function buildReportRequest(tenantUrl: string, reportPath: string, sql: string, explain = false): ReportRequest {
   const endpoint = buildEndpointUrl(tenantUrl);
   if (!endpoint.ok) return endpoint;
-  const pathError = validateReportPath(reportPath);
+  const pathError = validateReportPath(reportPath) ?? pathPartProblem(reportPath);
   if (pathError !== null) return { ok: false, error: pathError };
-  const parts = reportPath.slice(1).split("/");
-  // "." and ".." would lead to another page of the tenant.
-  if (parts.some((part) => part === "" || part === "." || part === "..")) return { ok: false, error: BAD_PATH };
   let path: string;
   try {
-    path = parts.map((part) => encodeURIComponent(part)).join("/");
+    path = reportPath.slice(1).split("/").map((part) => encodeURIComponent(part)).join("/");
   } catch {
     return { ok: false, error: BAD_PATH };
   }
@@ -78,9 +75,19 @@ export function readReportReply(reply: ReportReply, maxRows: number): Result<Que
   if (status >= 300 && status < 400) return err(readRedirect(reply.redirectPath, text));
   if (status === 401) return expired();
   if (status === 403) return err(NO_REPORT_ACCESS);
-  if (/^\s*<(?:!doctype\s+html|html)\b/i.test(text.slice(0, 1000))) return err(readPage(status, text.slice(0, MAX_PAGE)));
+  if (isWebPage(text)) return err(readPage(status, text.slice(0, MAX_PAGE)));
   if (status !== 200) return err({ kind: "http", status, message: `BI Publisher returned HTTP ${String(status)}.` });
   return parseRowset(text, { maxRows });
+}
+
+function isWebPage(text: string): boolean {
+  return /^\s*<(?:!doctype\s+html|html)\b/i.test(text.slice(0, 1000));
+}
+
+/** Does this reply mean that the browser sign-in has ended? For requests whose answer is not a report. */
+export function signInEnded({ status, text, redirectPath }: ReportReply): boolean {
+  if (status >= 300 && status < 400) return redirectPath === undefined || (redirectPath.toLowerCase() !== DENIED_PAGE && !isFailedReportPage(redirectPath) && LOGIN_PATH.test(redirectPath));
+  return status === 401 || (isWebPage(text) && isSignInPage(text.slice(0, MAX_PAGE)));
 }
 
 /** Only a redirect to another server or to a login page means that the sign-in has ended. */
@@ -92,13 +99,15 @@ function readRedirect(path: string | undefined, page: string): BipError {
   return found.kind === "database" || found.kind === "permission" ? found : QUERY_FAILED;
 }
 
+function isSignInPage(page: string): boolean {
+  const title = /<title[^>]*>([^<]*)<\/title>/i.exec(page)?.[1] ?? "";
+  return /\btype\s*=\s*["']?password\b/i.test(page) || /\b(?:sign|log)[\s-]?(?:in|on)\b/i.test(title) || /name\s*=\s*["']?SAMLRe(?:quest|sponse)\b/i.test(page);
+}
+
 /** A web page came instead of data: a login page, or a page with an error. */
 function readPage(status: number, page: string): BipError {
-  const title = /<title[^>]*>([^<]*)<\/title>/i.exec(page)?.[1] ?? "";
-  const words = visibleText(page);
-  const signInPage = /\btype\s*=\s*["']?password\b/i.test(page) || /\b(?:sign|log)[\s-]?(?:in|on)\b/i.test(title) || /name\s*=\s*["']?SAMLRe(?:quest|sponse)\b/i.test(page);
-  if (signInPage) return { kind: "auth", message: SIGN_IN_EXPIRED };
-  const found = classifyFault(words);
+  if (isSignInPage(page)) return { kind: "auth", message: SIGN_IN_EXPIRED };
+  const found = classifyFault(visibleText(page));
   // No password was sent, so a refused login can only mean that the session is not valid.
   if (found.kind === "auth") return { kind: "auth", message: SIGN_IN_EXPIRED };
   if (found.kind === "fault" && status >= 400) return { kind: "http", status, message: `BI Publisher returned HTTP ${String(status)}.` };

@@ -9,7 +9,9 @@
 
 import { err, ok } from "./errors";
 import type { BipError, Result } from "./errors";
-import { escapeXml } from "./request";
+import { SIGN_IN_EXPIRED, signInEnded } from "./reportAddress";
+import type { ReportReply } from "./reportAddress";
+import { escapeXml, isValidXmlText } from "./request";
 import { classifyFault } from "./soapResponse";
 import { readXml } from "./xmlSafe";
 
@@ -21,6 +23,14 @@ export type ObjectKind = "xdm" | "xdo";
 
 /** The folder that SQL Sight creates, in My Folders or under /Custom. */
 export const FOLDER_NAME = "SQL Sight";
+
+/**
+ * Is this one personal folder, such as "/~first.last", and nothing above or below it? The name comes from the tenant or
+ * from the person. A "/", "..", or an encoded one would make SQL Sight write outside its own folder.
+ */
+export function isPersonalFolder(path: string): boolean {
+  return /^\/~[^/\\%\t\r\n]+$/.test(path) && !/^\/~\.{1,2}$/.test(path) && isValidXmlText(path);
+}
 
 const NOT_CREATED: BipError = { kind: "fault", message: `BI Publisher did not accept the report. You need permission to create data models and reports there (usually the BI Author role). If you have it, create a folder named ${FOLDER_NAME} there in BI Publisher, then try again.` };
 /** CatalogService never overwrites. The caller then deletes the old object first. */
@@ -115,8 +125,10 @@ export function uploadForm(token: string, folder: string, fileName: string, file
 }
 
 /** What the catalog page's Upload answered. BI Publisher can refuse an object with status 200. */
-export function readUploadFormReply(status: number, body: string): Result<null> {
-  const refused = /<error\b[^>]*>([\s\S]*?)<\/error>/i.exec(body)?.[1];
+export function readUploadFormReply(reply: ReportReply): Result<null> {
+  // A login page can come with status 200, and is not a success.
+  if (signInEnded(reply)) return err({ kind: "auth", message: SIGN_IN_EXPIRED });
+  const refused = /<error\b[^>]*>([\s\S]*?)<\/error>/i.exec(reply.text)?.[1];
   if (refused !== undefined) return err(meaningOf(refused));
-  return status === 200 ? ok(null) : err(NOT_CREATED);
+  return reply.status === 200 ? ok(null) : err(NOT_CREATED);
 }

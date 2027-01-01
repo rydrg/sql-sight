@@ -51,6 +51,7 @@ describe("checkForm", () => {
     ["credentials in the address", { tenantUrl: "https://u:p@tenant.example.com" }, "tenantUrl"],
     ["report path without a slash", { reportPath: "Custom/Report.xdo" }, "reportPath"],
     ["Shared Folders prefix", { reportPath: "/Shared Folders/Custom/Report.xdo" }, "reportPath"],
+    ["path with ..", { reportPath: "/Custom/../Report.xdo" }, "reportPath"],
     ["My Folders prefix", { reportPath: "/My Folders/Team/Report.xdo" }, "reportPath"],
     ["blank user name", { username: "  " }, "username"],
     ["blank name", { name: "" }, "name"],
