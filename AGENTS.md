@@ -15,6 +15,8 @@ SQL Sight is an open-source, portable, Windows-first desktop app that runs read-
 
 **Update check:** the About box has a Check for updates button that asks GitHub's public release list (one fixed address in `src/core/updates/updates.ts`) when the person clicks, and only then. It sends nothing about the person, the computer or any tenant (no cookies, no credentials), and keeps nothing. If a newer release exists, the person is offered a link that opens the release page in their own browser; the shell picks the address and only addresses under the project's releases are opened. The app never checks on its own, never downloads or installs anything, and never nags. Installing a new version is the person's own step, and it must leave their data folder and settings untouched. The diagnostic log records `update.check` with the outcome only.
 
+**Help guides:** Help > User Guide and Help > BI Publisher Setup open the guides on GitHub (`main` branch) in the person's own browser. The window names a guide by ID, and the shell looks up the fixed address in `src/core/guides.ts`. The app itself requests nothing. Do not rename or move the two files: installed copies link to them.
+
 **Never build:** shared-credentials mode, telemetry, analytics, crash beacons, background or automatic update checks, silent or automatic downloads and installs (a phone-home updater), or export to Autonomous Database. The update check above is the one allowed exception, and only as written.
 
 ## Architecture

@@ -37,6 +37,8 @@ All screenshots show fabricated data.
 
 To resize an area, drag the line at its edge.
 
+**Help > User Guide** and **Help > BI Publisher Setup** open the guides on GitHub in the default browser.
+
 ## Environments
 
 An environment is one tenant with one sign-in. Each tab has its own environment, so Dev and Prod can be open at the same time.

@@ -49,6 +49,7 @@ const good = {
   readClipboard: {},
   checkForUpdates: {},
   openUpdatePage: {},
+  openGuide: { guide: "user_guide" },
   openStorageFolder: { target: "logs" },
   applyWindowColours: { titleBar: "#1F1F1F", symbols: "#FFFFFF" },
   getColumnDetails: { requestId: "r10b", environmentId: "env-dev", table: "PER_ALL_PEOPLE_F" },
@@ -516,5 +517,18 @@ describe("session: cursor and scroll", () => {
     ["null", null],
   ])("rejects %s", (_n, view) => {
     expect(validateRequest("saveSession", tab(view)).ok).toBe(false);
+  });
+});
+
+describe("openGuide", () => {
+  it("takes only the name of a known guide", () => {
+    for (const guide of ["user_guide", "bi_publisher_setup"]) expect(validateRequest("openGuide", { guide }).ok).toBe(true);
+    for (const guide of ["", "readme", "https://example.com", "__proto__", "toString", 1, null, ["user_guide"]]) {
+      expect(validateRequest("openGuide", { guide }).ok).toBe(false);
+    }
+    expect(fails("openGuide", {})).toMatch(/is required/);
+  });
+  it("refuses an address from the window", () => {
+    expect(fails("openGuide", { guide: "user_guide", url: "https://example.com" })).toMatch(/unexpected field/);
   });
 });

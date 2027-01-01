@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Help > User Guide** and **Help > BI Publisher Setup** open the guides on GitHub in the default browser.
+
 ## 0.5.0
 
 The first release.

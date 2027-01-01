@@ -44,6 +44,7 @@ import { ResultStore } from "./resultStore";
 import type { WorkspaceStore } from "./workspaceStore";
 import type { SessionStore } from "./sessionStore";
 import { STORAGE_TARGETS } from "../core/ipc/contracts";
+import { GUIDE_URLS } from "../core/guides";
 import { RELEASES_API_URL, RELEASES_PAGE_URL, findUpdate } from "../core/updates/updates";
 import type { Preferences } from "../core/preferences/preferences";
 
@@ -607,6 +608,15 @@ export function createHandlers(deps: HandlerDeps): Handlers {
       try {
         // Only an address under the project's releases is ever opened.
         await deps.openExternal(updatePageUrl.startsWith(`${RELEASES_PAGE_URL}/`) || updatePageUrl === RELEASES_PAGE_URL ? updatePageUrl : RELEASES_PAGE_URL);
+        return succeed(null);
+      } catch {
+        return fail("open", "The browser could not be opened.");
+      }
+    },
+
+    async openGuide({ guide }) {
+      try {
+        await deps.openExternal(GUIDE_URLS[guide]);
         return succeed(null);
       } catch {
         return fail("open", "The browser could not be opened.");
