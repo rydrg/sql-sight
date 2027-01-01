@@ -19,6 +19,7 @@ Only the latest release receives security fixes. SQL Sight never updates itself.
 ## How SQL Sight protects data
 
 - It runs only `SELECT` statements.
+- It writes to the tenant in one case only: when a user selects **Create Report…**. It then adds or overwrites its own data model and report, in a folder named `SQL Sight`.
 - It stores passwords only in Windows Credential Manager, and keeps SSO sign-ins only in memory.
 - It writes results to disk only when a user exports them.
 - It connects only to the configured tenant, over HTTPS. The sole exception is **Check for updates**, which contacts GitHub only when a user selects it.
@@ -29,7 +30,7 @@ Only the latest release receives security fixes. SQL Sight never updates itself.
 
 ## What users must protect
 
-- **The BI Publisher report.** It accepts any `SELECT` statement from anyone with permission to run it, including outside SQL Sight. Access should be restricted accordingly. See [step 5 of the setup](../docs/bi-publisher-setup.md#step-5-give-access).
+- **The BI Publisher report.** It accepts any `SELECT` statement from anyone with permission to run it, including outside SQL Sight. Access should be restricted accordingly, especially for a report under **Custom**, which other users can find. See [step 5 of the setup](../docs/bi-publisher-setup.md#step-5-give-access).
 - **The Windows account.** Other programs that run under the same account can read the passwords in Credential Manager.
 - **Exported files.** They can contain personal data, and SQL Sight does not encrypt them.
 - **Query text.** Autosave and history keep the text of queries on the computer. The text can contain a real name or number.

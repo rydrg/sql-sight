@@ -6,7 +6,7 @@
 
 A free, open-source Windows application that runs SQL on Oracle Fusion Cloud.
 
-Often, running a query against the BI Publisher data model requires users to spin up a new data model, or update an existing data model. SQL Sight mitigates this by sending a query to a single BI Publisher data model that's configured once for each tenant. Users write a query, press **F5**, and view the results in a grid.
+Often, running a query against the BI Publisher data model requires users to spin up a new data model, or update an existing data model. SQL Sight mitigates this by sending a query to a single BI Publisher data model that's configured once for each tenant. SQL Sight can create that data model itself. Users write a query, press **F5**, and view the results in a grid.
 
 ![SQL Sight with a query and its result](docs/images/main-window.png)
 
@@ -15,6 +15,9 @@ Often, running a query against the BI Publisher data model requires users to spi
 ## What it does
 
 - **Runs `SELECT` only.** SQL Sight refuses every statement that can modify data before sending anything to the tenant.
+- **Sets up BI Publisher.** SQL Sight can add its data model and report to a tenant, in My Folders or under Custom.
+- **Signs in with a password or the browser.** Basic Auth and browser sign-in (SSO) are supported.
+- **Shows Oracle errors.** A query that fails shows the `ORA-` error, with both sign-in methods.
 - **Works with multiple tenants.** Each tab maintains its own environment (Dev or Prod). Prod environments are always marked in red.
 - **Assists with query writing.** Includes tabs, autocomplete, Format, bind variables, Find and Replace, Paste as IN List, and Expand `*` to columns.
 - **Displays tables and columns.** Users can search the tables and views of a tenant and preview them with a single click.
@@ -24,7 +27,7 @@ Often, running a query against the BI Publisher data model requires users to spi
 
 ## Getting started
 
-**Requirements:** Windows 10 or 11 (64-bit), an Oracle Fusion account, and the BI Publisher proxy report. A user with BI Publisher permissions creates the report once.
+**Requirements:** Windows 10 or 11 (64-bit), an Oracle Fusion account, and the BI Publisher proxy report. SQL Sight can create the report for a user who has permission to create data models (usually the BI Author role).
 
 ### 1. Download
 
@@ -43,13 +46,16 @@ Get-FileHash .\SQLSight-<version>-setup.exe
 
 If the checksum matches, select **More info**, then **Run anyway**. If an organization blocks unsigned programs, contact the IT department.
 
-### 2. Set up BI Publisher
+### 2. Add a tenant
 
-Follow the [Set up BI Publisher](docs/bi-publisher-setup.md) guide. It includes each step, the code to copy, and a verification check at the end.
+Open **Settings > Environments**, select **+ Add**, and complete the form.
 
-### 3. Add a tenant
+### 3. Connect the BI Publisher report
 
-Open **Settings > Environments**, select **+ Add**, complete the form, and select **Save and test connection**.
+- **If the tenant has no report yet:** select **Create Report…**, choose a location, and select **Create**. Then select **Save**.
+- **If the report exists:** enter its path, and select **Save and test connection**.
+
+The [Set up BI Publisher](docs/bi-publisher-setup.md) guide explains the permissions, and how to create the report by hand.
 
 ### 4. Run a query
 
@@ -60,6 +66,7 @@ The [user guide](docs/user-guide.md) covers all additional features.
 ## Privacy and safety
 
 - SQL Sight connects only to the configured tenant. The sole exception is when a user selects **Check for updates**, which queries GitHub for the list of releases. This never occurs automatically.
+- SQL Sight does not change data in the tenant. It adds its own data model and report to BI Publisher only when a user selects **Create Report…**.
 - Results are written to disk only when explicitly exported by the user.
 - **Ask AI** opens the default browser with the query, the last error code, and relevant column names. It never includes row results. Users can review and edit the prompt before submitting it.
 - The BI Publisher report accepts any `SELECT` statement from anyone with permission to run it, including outside SQL Sight. Access to the report should be restricted accordingly.
@@ -68,8 +75,8 @@ See [SECURITY.md](.github/SECURITY.md) for additional details and instructions o
 
 ## Known limits
 
-- Browser sign-in (SSO) is tested on one tenant. Users who can test it on another tenant are encouraged to share feedback in [Issues](https://github.com/rydrg/sql-sight/issues).
-- With browser sign-in (SSO) and a report from an earlier version, Oracle errors are not shown. Create the report again to see them.
+- Users are encouraged to test Browser Login (SSO) and share feedback in [Issues](https://github.com/rydrg/sql-sight/issues).
+- Creation of folders and reports via SSO are tied to Oracle's implementation of the APIs. This could potentially break in a further release.
 - SQL Sight does not support corporate proxies that require separate proxy authentication credentials.
 - A result set is limited to approximately 64 MB of report data. For larger results, select fewer columns or rows.
 - When a query returns zero rows, SQL Sight cannot display column names because BI Publisher does not return them.

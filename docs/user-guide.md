@@ -45,11 +45,13 @@ An environment is one tenant with one sign-in. Each tab has its own environment,
 
 ![The form for an environment](images/settings-environment.png)
 
-**Add an environment:** open **Settings > Environments** and select **+ Add**. Complete the form, then select **Save and test connection**. The [BI Publisher guide](bi-publisher-setup.md#step-7-connect-sql-sight) explains each field.
+**Add an environment:** open **Settings > Environments** and select **+ Add**. Complete the form, then select **Save and test connection**. A message at the bottom right shows whether the connection works. The [BI Publisher guide](bi-publisher-setup.md#step-7-connect-sql-sight) explains each field.
+
+**If the tenant has no report yet,** select **Create Report…** beside the report path. SQL Sight adds its data model and report to My Folders or to Custom, and fills in the path. Select **Save** to keep it. See [Let SQL Sight create the report](bi-publisher-setup.md#let-sql-sight-create-the-report).
 
 **Sign-in methods:**
 
-- **Basic Auth** and **Basic Auth (legacy).** Both use a user name and password. They differ only in the BI Publisher service they call: the legacy one will be removed when Basic Auth is proven. SQL Sight stores the password in Windows Credential Manager. If the server in the tenant address changes, SQL Sight deletes the saved password, so that it is never sent to a different server.
+- **Basic Auth** and **Basic Auth (legacy).** Both use a user name and password. They call different BI Publisher services. Use **Basic Auth** for a new environment. **Basic Auth (legacy)** is for a tenant that refuses it, and will be removed in a later version. It cannot create the report. SQL Sight stores the password in Windows Credential Manager. If the server in the tenant address changes, SQL Sight deletes the saved password, so that it is never sent to a different server.
 - **Browser sign-in (SSO).** SQL Sight asks the user to sign in when a query runs and there is no sign-in, or when the sign-in has ended. Select **Sign in and run**: the organization's login page opens in a separate window, and then the query runs. SQL Sight never opens this window without asking. The sign-in is kept in memory only, so users must sign in again after a restart.
 
 **Duplicate or delete an environment:** right-click it in the list. **Delete all environments…** also deletes all passwords that SQL Sight saved, including those of other copies on the same computer.
@@ -96,6 +98,10 @@ Press **F5** or **Ctrl+Enter**. **Stop** ends the wait, although the database ma
 - For all runs: change them in **Settings > Editor**. The maximum values are 1,000,000 rows and 3,600 seconds.
 
 SQL Sight displays a notice when the row limit cuts the result.
+
+**Long queries.** A query can have up to 200,000 bytes. Above 24 KB, this needs a [current report](bi-publisher-setup.md#limits).
+
+**Errors.** When the database refuses a query, SQL Sight shows the Oracle error, for example `ORA-00942: table or view does not exist`.
 
 ## Work with results
 
