@@ -55,7 +55,7 @@ export function CreateReportDialog({ environmentName, environmentType, tenantUrl
       <div role="status">
         {place === "custom" ? (
           <p className="notice-banner notice-warn">
-            Anyone who can run this report can read everything that its data source can read, also outside SQL Sight. After it is created, limit who can open the folder. Help, then BI Publisher Setup, step 5, tells how.
+            Any user who can run this report can use it to generate an output outside of SQL Sight. Ensure that access to this folder is controlled and restricted.
           </p>
         ) : null}
       </div>

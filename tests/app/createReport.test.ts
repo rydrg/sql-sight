@@ -80,9 +80,9 @@ describe("create the report", () => {
       await app.click("Create Report");
       await app.seeText(DIALOG, "/~test.user/SQL Sight");
       expect(await app.text(DIALOG)).toContain(server.url);
-      expect(await app.text(DIALOG)).not.toContain("limit who can open the folder");
+      expect(await app.text(DIALOG)).not.toContain("controlled and restricted");
       await app.evaluate(`document.querySelectorAll('${DIALOG} input[type=radio]')[1].click()`);
-      await app.seeText(DIALOG, "limit who can open the folder");
+      await app.seeText(DIALOG, "controlled and restricted");
       await app.click("Create", DIALOG);
       // The second time the form is saved first, so the path is the same.
       await app.seeText(".fui-Toaster", `/Custom/SQL Sight/SQLSight_Report_v2.xdo, and the connection works. The report path is ${round === 1 ? "updated" : "the same as before"}`);
