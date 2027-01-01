@@ -4,7 +4,7 @@ SQL Sight is an open-source, portable, Windows-first desktop app that runs read-
 
 ## Project status
 
-- Current version: 0.5.0, the first release. Browser sign-in (SSO) and Basic Auth are each tested on one tenant. Not yet tested: a screen reader.
+- Current version: 0.5.1. Browser sign-in (SSO) and Basic Auth are each tested on one tenant. Not yet tested: a screen reader.
 - License: Apache License 2.0 (`LICENSE`).
 - Product code lives under `src/` (`src/core`, `src/shell`, `src/ui`) with tests under `tests/`.
 - Build only what the current task asks for.
