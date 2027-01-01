@@ -66,7 +66,7 @@ function setup(opts: { files?: MemoryFs; environment?: Environment; respond?: (r
     makeTransport: () => ({
       post: (r) => {
         ssoRequests.push(r);
-        return (opts.ssoRespond ?? (() => Promise.resolve({ status: 200, body: envelope(ROWS) })))(r);
+        return (opts.ssoRespond ?? (() => Promise.resolve({ status: 200, body: ROWS })))(r);
       },
     }),
     clearPartition: (p) => {
@@ -1315,12 +1315,12 @@ describe("Browser sign-in", () => {
     expect(s.ssoRequests).toHaveLength(1);
     const sent = s.ssoRequests[0];
     expect(sent?.headers).not.toHaveProperty("Authorization");
-    expect(sent?.body).toContain("<pub:userID>sso</pub:userID>");
-    expect(sent?.body).toContain("<pub:password>sso</pub:password>");
+    expect(sent?.url).toBe("https://tenant.example.com/xmlpserver/Custom/Test/Report.xdo");
+    expect(sent?.body).not.toMatch(/user|password/i);
   });
 
   it("reports signed in, then expired when the tenant answers with a login page, then asks again", async () => {
-    const s = setup({ environment: ssoEnv, ssoRespond: () => Promise.resolve({ status: 200, body: "<!DOCTYPE html><html><body>Sign in</body></html>" }) });
+    const s = setup({ environment: ssoEnv, ssoRespond: () => Promise.resolve({ status: 200, body: "<!DOCTYPE html><html><head><title>Sign in</title></head></html>" }) });
     await s.handlers.signIn({ environmentId: "env-dev" });
     expect(await s.handlers.getSignInStatus({})).toEqual({ ok: true, value: { statuses: [{ environmentId: "env-dev", state: "unchecked" }] } });
     const r = await s.handlers.runQuery(run);
@@ -1330,10 +1330,18 @@ describe("Browser sign-in", () => {
   });
 
   it("says signed in only after a request worked", async () => {
-    const s = setup({ environment: ssoEnv, ssoRespond: () => Promise.resolve({ status: 200, body: envelope(ROWS) }) });
+    const s = setup({ environment: ssoEnv, ssoRespond: () => Promise.resolve({ status: 200, body: ROWS }) });
     await s.handlers.signIn({ environmentId: "env-dev" });
     expect((await s.handlers.runQuery(run)).ok).toBe(true);
     expect(await s.handlers.getSignInStatus({})).toEqual({ ok: true, value: { statuses: [{ environmentId: "env-dev", state: "signed_in" }] } });
+  });
+
+  it("does not end the sign-in when only the report is refused", async () => {
+    const s = setup({ environment: ssoEnv, ssoRespond: () => Promise.resolve({ status: 302, body: "", redirectPath: "/xmlpserver/deny.jsp" }) });
+    await s.handlers.signIn({ environmentId: "env-dev" });
+    const r = await s.handlers.runQuery(run);
+    expect(!r.ok && r.error.kind).toBe("permission");
+    expect(await s.handlers.getSignInStatus({})).toEqual({ ok: true, value: { statuses: [{ environmentId: "env-dev", state: "unchecked" }] } });
   });
 
   it.each([

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Browser sign-in (SSO) now runs queries. SQL Sight opens the report at its own address with the browser sign-in, because the service it used before accepts only a user name and password.
+- A report in My Folders works. Start its path with `/~` and the user name. SQL Sight keeps that name out of the diagnostic log.
+- With SSO, SQL Sight asks the user to sign in only when a query runs and it is necessary, and then runs the query. The sign-in button in the toolbar is gone.
+- With SSO, a wrong query, a report without access and an ended sign-in have different messages.
+- When a query fails or stops, only its message is shown. The rows of the query before it no longer stay on the screen.
+- Closing the sign-in window early keeps a sign-in that still works.
+
 ## 0.5.0
 
 The first release.

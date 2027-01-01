@@ -284,6 +284,14 @@ export class RunningApp {
     })()`);
     await this.reload();
   }
+  /** Add a Dev environment with browser sign-in, then load the page again. */
+  async addSsoEnvironment(name: string, tenantUrl: string, reportPath: string): Promise<void> {
+    await this.evaluate(`(async () => {
+      const saved = await sqlsight.saveEnvironment({ environment: { name: ${JSON.stringify(name)}, type: "dev", tenantUrl: ${JSON.stringify(tenantUrl)}, reportPath: ${JSON.stringify(reportPath)}, username: "", authMode: "sso" } });
+      if (!saved.ok) throw new Error(saved.error.message);
+    })()`);
+    await this.reload();
+  }
   /** Load the page again, as after a crash of the window. */
   async reload(): Promise<void> {
     const before = writtenAt(this.sessionFile);

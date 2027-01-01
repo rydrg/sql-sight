@@ -120,6 +120,40 @@ describe("http transport: redirects", () => {
     const t = createHttpTransport({ fetchImpl: () => Promise.reject(new Error("Redirect was cancelled")) });
     expect(await t.post({ url: "https://tenant.example.com/x", headers: {}, body: "", signal: new AbortController().signal })).toEqual({ status: 302, body: "" });
   });
+  it("gives the path of a redirect on the same server, without its query, and logs it", async () => {
+    const events: string[] = [];
+    const answer = (target: string | undefined) =>
+      createHttpTransport({
+        fetchImpl: () => Promise.reject(new Error("Redirect was cancelled")),
+        redirectTarget: () => target,
+        diagnostics: (event, fields) => { events.push(`${event} ${JSON.stringify(fields)}`); },
+      }).post({ url: "https://tenant.example.com/x", headers: {}, body: "", signal: new AbortController().signal });
+    expect(await answer("https://tenant.example.com/xmlpserver/deny.jsp?token=SECRET")).toEqual({ status: 302, body: "", redirectPath: "/xmlpserver/deny.jsp" });
+    expect(await answer("https://idp.example.com/xmlpserver/deny.jsp")).toEqual({ status: 302, body: "" });
+    expect(await answer("https://")).toEqual({ status: 302, body: "" });
+    expect(await answer(undefined)).toEqual({ status: 302, body: "" });
+    expect(events.join()).toContain("https://tenant.example.com/xmlpserver/deny.jsp");
+    expect(events.join()).not.toContain("SECRET");
+  });
+  it("reads only the allowed page after a redirect, with GET and without the request's body", async () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    const answer = (target: string, second: () => Promise<Response> = () => Promise.resolve(new Response("ORA-00942: no table"))) =>
+      createHttpTransport({
+        credentials: "include",
+        fetchImpl: (url, init) => { calls.push({ url, init }); return init.method === "POST" ? Promise.reject(new Error("Redirect was cancelled")) : second(); },
+        redirectTarget: () => target,
+        readRedirectPage: (path) => path === "/failed.jsp",
+      }).post({ url: "https://tenant.example.com/x", headers: { A: "b" }, body: "SECRET", signal: new AbortController().signal });
+    expect(await answer("https://tenant.example.com/failed.jsp?id=1")).toEqual({ status: 302, body: "ORA-00942: no table", redirectPath: "/failed.jsp" });
+    expect(calls[1]).toMatchObject({ url: "https://tenant.example.com/failed.jsp?id=1", init: { method: "GET", redirect: "manual", credentials: "include" } });
+    expect(calls[1]?.init).not.toHaveProperty("body");
+    expect(calls[1]?.init).not.toHaveProperty("headers");
+    calls.length = 0;
+    await answer("https://tenant.example.com/other.jsp");
+    await answer("https://other.example.com/failed.jsp");
+    expect(calls.map((c) => c.init.method)).toEqual(["POST", "POST"]);
+    expect(await answer("https://tenant.example.com/failed.jsp", () => Promise.reject(new Error("gone")))).toEqual({ status: 302, body: "", redirectPath: "/failed.jsp" });
+  });
   it("still passes on other failures", async () => {
     const t = createHttpTransport({ fetchImpl: () => Promise.reject(new Error("net::ERR_CONNECTION_REFUSED")) });
     await expect(t.post({ url: "https://tenant.example.com/x", headers: {}, body: "", signal: new AbortController().signal })).rejects.toThrow("ERR_CONNECTION_REFUSED");

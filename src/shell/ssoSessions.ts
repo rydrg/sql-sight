@@ -17,11 +17,11 @@ export interface SignInTarget {
 
 export type SignInOutcome =
   | { readonly ok: true }
-  | { readonly ok: false; readonly kind: "blocked" | "failed" | "busy"; readonly message: string };
+  | { readonly ok: false; readonly kind: "blocked" | "failed" | "busy" | "cancelled"; readonly message: string };
 
 export interface SsoSessionsDeps {
-  /** Show the sign-in window and wait until it ends. */
-  readonly openWindow: (target: SignInTarget, partition: string) => Promise<SignInOutcome>;
+  /** Show the sign-in window and wait until it ends. `resumed`: the partition was signed in before, so the login page may not be necessary. */
+  readonly openWindow: (target: SignInTarget, partition: string, resumed: boolean) => Promise<SignInOutcome>;
   /** A transport whose requests use (and keep) the cookies of that partition. */
   readonly makeTransport: (partition: string) => HttpTransport;
   /** Throw away every cookie and cache entry of that partition. */
@@ -46,6 +46,8 @@ interface Session {
   readonly partition: string;
   state: SignInState;
   transport: HttpTransport | null;
+  /** A query worked in this session, so the next sign-in may continue it. */
+  worked: boolean;
 }
 
 export function createSsoSessions(deps: SsoSessionsDeps): SsoSessions {
@@ -64,16 +66,24 @@ export function createSsoSessions(deps: SsoSessionsDeps): SsoSessions {
       if (inProgress.has(target.id)) return { ok: false, kind: "busy", message: "A sign-in window for this environment is already open." };
       inProgress.add(target.id);
       try {
-        // A fresh partition every time: an old, half-signed-in session is never reused.
         const old = sessions.get(target.id);
+        // A session that worked and then ended is continued: the organization's own login often still
+        // remembers the person, so they are asked for less. Anything else starts in a fresh partition.
+        if (old?.state === "expired" && old.worked) {
+          const again = await deps.openWindow(target, old.partition, true);
+          if (again.ok) old.state = "unchecked";
+          // If this does not work, the next sign-in starts fresh. A window that was only closed changes nothing.
+          if (again.ok || again.kind !== "cancelled") old.worked = false;
+          return again;
+        }
         const partition = deps.newPartition();
-        const outcome = await deps.openWindow(target, partition);
+        const outcome = await deps.openWindow(target, partition, false);
         if (!outcome.ok) {
           await deps.clearPartition(partition).catch(() => undefined);
           return outcome;
         }
         if (old !== undefined) await deps.clearPartition(old.partition).catch(() => undefined);
-        sessions.set(target.id, { partition, state: "unchecked", transport: null });
+        sessions.set(target.id, { partition, state: "unchecked", transport: null, worked: false });
         return outcome;
       } finally {
         inProgress.delete(target.id);
@@ -95,7 +105,9 @@ export function createSsoSessions(deps: SsoSessionsDeps): SsoSessions {
 
     confirm(environmentId) {
       const s = sessions.get(environmentId);
-      if (s !== undefined) s.state = "signed_in";
+      if (s === undefined) return;
+      s.state = "signed_in";
+      s.worked = true;
     },
 
     markExpired(environmentId) {

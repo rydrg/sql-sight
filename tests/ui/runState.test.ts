@@ -5,7 +5,7 @@ import type { RunState } from "../../src/ui/logic/runState";
 
 const result: QueryResult = { columns: ["A"], rows: [["1"], ["2"]], truncated: false };
 const environment = { id: "env-1", name: "Production", type: "prod" as const };
-const running: RunState = { status: "running", requestId: "r1", environment, startedAtMs: 1000, previous: null };
+const running: RunState = { status: "running", requestId: "r1", environment, startedAtMs: 1000 };
 
 describe("reduceRun", () => {
   it("starts from idle and records when it started", () => {
@@ -26,31 +26,30 @@ describe("reduceRun", () => {
     expect(reduceRun(IDLE, { type: "succeed", requestId: "r1", resultId: "x", result, durationMs: 1 })).toBe(IDLE);
   });
   it("records a failure with its kind and message", () => {
-    expect(reduceRun(running, { type: "fail", requestId: "r1", kind: "timeout", message: "Too slow." })).toEqual({ status: "failed", kind: "timeout", message: "Too slow.", previous: null });
+    expect(reduceRun(running, { type: "fail", requestId: "r1", kind: "timeout", message: "Too slow." })).toEqual({ status: "failed", kind: "timeout", message: "Too slow." });
   });
   it("shows a cancelled run as cancelled, not as an error", () => {
-    expect(reduceRun(running, { type: "fail", requestId: "r1", kind: "cancelled", message: "Cancelled." })).toEqual({ status: "cancelled", previous: null });
+    expect(reduceRun(running, { type: "fail", requestId: "r1", kind: "cancelled", message: "Cancelled." })).toEqual({ status: "cancelled" });
   });
   it("lets a new run start after a failure or a result", () => {
     const failed = reduceRun(running, { type: "fail", requestId: "r1", kind: "x", message: "m" });
     expect(reduceRun(failed, { type: "start", requestId: "r2", environment, nowMs: 5 }).status).toBe("running");
   });
-  it("keeps the last result on the screen until a new one arrives", () => {
+  it("shows only the rows of the last run", () => {
     const first = reduceRun(running, { type: "succeed", requestId: "r1", resultId: "res1", result, durationMs: 1 });
+    expect(shownResult(first)).toBe(first);
     const again = reduceRun(first, { type: "start", requestId: "r2", environment, nowMs: 5 });
-    expect(shownResult(again)).toBe(first);
-    const failed = reduceRun(again, { type: "fail", requestId: "r2", kind: "database", message: "ORA-00942" });
-    expect(shownResult(failed)).toBe(first);
-    expect(shownResult(reduceRun(reduceRun(failed, { type: "start", requestId: "r3", environment, nowMs: 6 }), { type: "fail", requestId: "r3", kind: "cancelled", message: "" }))).toBe(first);
+    expect(shownResult(again)).toBeNull();
+    expect(shownResult(reduceRun(again, { type: "fail", requestId: "r2", kind: "database", message: "ORA-00942" }))).toBeNull();
+    expect(shownResult(reduceRun(again, { type: "fail", requestId: "r2", kind: "cancelled", message: "" }))).toBeNull();
     expect(shownResult(reduceRun(again, { type: "succeed", requestId: "r2", resultId: "res2", result, durationMs: 1 }))).toMatchObject({ resultId: "res2" });
     expect(shownResult(IDLE)).toBeNull();
   });
-  it("marks a result that can no longer be exported, also behind a later failure", () => {
+  it("marks a result that can no longer be exported", () => {
     const first = reduceRun(running, { type: "succeed", requestId: "r1", resultId: "res1", result, durationMs: 1 });
     expect(reduceRun(first, { type: "dropped", resultIds: ["other"] })).toBe(first);
     expect(shownResult(reduceRun(first, { type: "dropped", resultIds: ["res1"] }))).toMatchObject({ exportable: false, result });
-    const again = reduceRun(first, { type: "start", requestId: "r2", environment, nowMs: 5 });
-    expect(reduceRun(again, { type: "dropped", resultIds: ["res1"] })).toMatchObject({ status: "running", previous: { exportable: false } });
+    expect(reduceRun(running, { type: "dropped", resultIds: ["res1"] })).toBe(running);
   });
   it("clears back to idle", () => {
     expect(reduceRun(running, { type: "clear" })).toBe(IDLE);

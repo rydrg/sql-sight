@@ -134,9 +134,9 @@ export function Workspace({ editor, banner, environment, environments, onUseHist
             {run.message}
           </p>
         ) : null}
-        {shown !== null && run.status !== "done" ? <p className="results-message previous-result">Previous result</p> : null}
+
         {shown !== null ? (
-          <div className={`results-shown${run.status === "done" ? "" : " is-previous"}`}>
+          <div className="results-shown">
           <ResultsPanel
             // A new result, or another tab, starts with a fresh selection.
             key={`${docId}:${shown.resultId}`}

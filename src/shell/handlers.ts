@@ -195,7 +195,7 @@ export function createHandlers(deps: HandlerDeps): Handlers {
       log("query.start", { environmentId: env.id, authMode: env.authMode, signIn: viaBrowser ? (deps.sso.state(env.id) ?? "none") : "-", timeoutSeconds });
       if (viaBrowser && deps.sso.state(env.id) === null) {
         log("query.end", { environmentId: env.id, ok: false, kind: "auth", note: "not signed in" });
-        return { ok: false, error: { kind: "auth", message: "Sign in first. Use the Sign in button next to the environment." }, durationMs: 0 };
+        return { ok: false, error: { kind: "auth", message: "You are not signed in. Sign in first: run a query, or open Settings, then Environments." }, durationMs: 0 };
       }
       const saved = { missing: false };
       const client = createBipClient(viaBrowser ? deps.sso.transport(env.id) : deps.transport, {

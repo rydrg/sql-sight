@@ -248,15 +248,37 @@ describe("runQuery: browser sign-in (session cookies)", () => {
     getPassword: () => Promise.reject(new Error("the password must not be read")),
   };
 
-  it("sends no login header and no password, only a placeholder user ID, and never reads a password", async () => {
-    const t = reply(200, envelope(rows2));
+  it("posts to the report's own address with no user name or password, and never reads a password", async () => {
+    const t = reply(200, rows2);
     const r = await createBipClient(t, session).runQuery(opts);
-    expect(r.ok).toBe(true);
+    expect(r).toEqual({ ok: true, value: { columns: ["A", "B"], rows: [["1", "x"], ["2", "y"]], truncated: false } });
     const sent = t.requests[0];
-    expect(sent?.headers).not.toHaveProperty("Authorization");
-    expect(sent?.body).toContain("<pub:userID>sso</pub:userID>");
-    expect(sent?.body).toContain("<pub:password>sso</pub:password>");
-    expect(sent?.body).toContain("<pub:reportAbsolutePath>/Custom/Test/Report.xdo</pub:reportAbsolutePath>");
+    expect(sent?.url).toBe("https://tenant.example.com/xmlpserver/Custom/Test/Report.xdo");
+    expect(sent?.headers).toEqual({ "Content-Type": "application/x-www-form-urlencoded; charset=utf-8" });
+    const form = new URLSearchParams(sent?.body);
+    expect([...form.keys()]).toEqual(["_xpt", "_xmode", "_xf", "query1"]);
+    expect(decodeBase64Utf8(form.get("query1") ?? "")).toBe("select a, b from t\nFETCH FIRST 101 ROWS ONLY");
+  });
+
+  it("refuses writes and wrong paths before any network call", async () => {
+    const t = reply(200, rows2);
+    expect(errorOf(await createBipClient(t, session).runQuery({ ...opts, sql: "delete from t" })).kind).toBe("validation");
+    expect(errorOf(await createBipClient(t, { ...session, reportPath: "/Custom/../x.xdo" }).runQuery(opts)).kind).toBe("config");
+    expect(errorOf(await createBipClient(t, { ...session, reportPath: "/My Folders/Team/Report.xdo" }).runQuery(opts)).message).toContain("/~");
+    expect(t.requests).toHaveLength(0);
+  });
+
+  it("keeps the timeout and the Stop button", async () => {
+    expect(errorOf(await createBipClient(hang(), session).runQuery({ ...opts, timeoutMs: 30 })).kind).toBe("timeout");
+    const c = new AbortController();
+    const pending = createBipClient(hang(), session).runQuery({ ...opts, signal: c.signal });
+    c.abort();
+    expect(errorOf(await pending).kind).toBe("cancelled");
+  });
+
+  it("tells a report without access from an expired sign-in", async () => {
+    const t = new FakeTransport(() => Promise.resolve({ status: 302, body: "", redirectPath: "/xmlpserver/deny.jsp" }));
+    expect(errorOf(await createBipClient(t, session).runQuery(opts)).kind).toBe("permission");
   });
 
   it.each([
@@ -264,7 +286,7 @@ describe("runQuery: browser sign-in (session cookies)", () => {
     ["a permanent redirect", 301, ""],
     ["an unauthorised answer", 401, ""],
     ["a login page with a success status", 200, "<!DOCTYPE html><html><head><title>Sign in</title></head></html>"],
-    ["a login page without a doctype", 200, "  <html><body>log in</body></html>"],
+    ["a login page without a doctype", 200, "  <html><body><input type=password></body></html>"],
   ])("reports %s as an expired sign-in", async (_name, status, body) => {
     const r = await createBipClient(reply(status, body), session).runQuery(opts);
     const e = errorOf(r);
@@ -273,7 +295,7 @@ describe("runQuery: browser sign-in (session cookies)", () => {
   });
 
   it("still reports other failures as before", async () => {
-    expect(errorOf(await createBipClient(reply(200, fault("ORA-00942: table or view does not exist")), session).runQuery(opts)).kind).toBe("database");
+    expect(errorOf(await createBipClient(reply(500, "<html><body>ORA-00942: table or view does not exist</body></html>"), session).runQuery(opts)).kind).toBe("database");
     expect(errorOf(await createBipClient(reply(500, "boom"), session).runQuery(opts)).kind).not.toBe("auth");
   });
 

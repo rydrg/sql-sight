@@ -37,8 +37,9 @@ import { createHistorySettingsStore } from "./historySettingsStore";
 import { createAssistantStore } from "./assistantStore";
 import { createPreferencesStore } from "./preferencesStore";
 import { createThemeStore } from "./themeStore";
+import { isFailedReportPage } from "../core/bip/reportAddress";
 import { createSsoSessions } from "./ssoSessions";
-import { clearSignInSession, createSignInOpener } from "./ssoWindow";
+import { clearSignInSession, createSignInOpener, watchRedirects } from "./ssoWindow";
 import { createMetadataStore } from "./metadataStore";
 import { openSqliteHistoryStore } from "./sqliteHistoryStore";
 import { createWorkspaceStore } from "./workspaceStore";
@@ -156,7 +157,7 @@ async function start(dataDir: { readonly path: string }): Promise<void> {
     transport: createHttpTransport({ fetchImpl: (url, init) => net.fetch(url, init), diagnostics, label: "password" }),
     sso: createSsoSessions({
       openWindow: createSignInOpener(() => mainWindow, diagnostics),
-      makeTransport: (partition) => createHttpTransport({ fetchImpl: (url, init) => session.fromPartition(partition).fetch(url, init), credentials: "include", diagnostics, label: "browser" }),
+      makeTransport: (partition) => createHttpTransport({ fetchImpl: (url, init) => session.fromPartition(partition).fetch(url, init), credentials: "include", redirectTarget: watchRedirects(partition), readRedirectPage: isFailedReportPage, diagnostics, label: "browser" }),
       clearPartition: clearSignInSession,
       newPartition: () => `sso-${randomUUID()}`,
     }),

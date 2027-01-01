@@ -9,7 +9,7 @@ import { BrowserWindow, session } from "electron";
 import { buildEndpointUrl } from "../core/bip/request";
 import { addressShape, NO_DIAGNOSTICS } from "../core/diagnostics/log";
 import type { DiagnosticSink } from "../core/diagnostics/log";
-import { judgeSignInUrl, tenantHost } from "../core/sso/hosts";
+import { isAfterSignIn, judgeSignInUrl, tenantHost } from "../core/sso/hosts";
 import type { SignInOutcome, SignInTarget } from "./ssoSessions";
 
 /** The BI Publisher home page: it asks for a login, and the person lands on it again after signing in. */
@@ -19,6 +19,27 @@ function startUrl(tenantUrl: string): string | null {
 }
 
 const LOAD_FAILED = "The sign-in page did not open. Check the tenant address and the network.";
+
+/**
+ * Notes where the redirects of a sign-in session's requests point, so that "access denied" can be told
+ * from "sign in again". Only queries count, not the pages of the sign-in window, whose addresses can carry codes.
+ */
+export function watchRedirects(partition: string): (url: string) => string | undefined {
+  const targets = new Map<string, string>();
+  // Not onBeforeRedirect: that can come after the request has already failed. The request waits for this one.
+  session.fromPartition(partition).webRequest.onHeadersReceived((details, proceed) => {
+    if (details.method === "POST" && details.statusCode >= 300 && details.statusCode < 400 && new URL(details.url).pathname.startsWith("/xmlpserver/")) {
+      const location = Object.entries(details.responseHeaders ?? {}).find(([name]) => name.toLowerCase() === "location")?.[1][0];
+      if (location !== undefined && URL.canParse(location, details.url)) targets.set(details.url, new URL(location, details.url).href);
+    }
+    proceed({});
+  });
+  return (url) => {
+    const target = targets.get(url);
+    targets.delete(url);
+    return target;
+  };
+}
 
 /** Every cookie, cache entry and permission of a sign-in session is thrown away. */
 export async function clearSignInSession(partition: string): Promise<void> {
@@ -30,8 +51,8 @@ export async function clearSignInSession(partition: string): Promise<void> {
 export function createSignInOpener(
   getParent: () => BrowserWindow | null,
   log: DiagnosticSink = NO_DIAGNOSTICS,
-): (target: SignInTarget, partition: string) => Promise<SignInOutcome> {
-  return (target, partition) =>
+): (target: SignInTarget, partition: string, resumed: boolean) => Promise<SignInOutcome> {
+  return (target, partition, resumed) =>
     new Promise<SignInOutcome>((resolve) => {
       const start = startUrl(target.tenantUrl);
       const tenant = tenantHost(target.tenantUrl);
@@ -39,7 +60,7 @@ export function createSignInOpener(
         resolve({ ok: false, kind: "failed", message: "The tenant address is not correct." });
         return;
       }
-      log("signin.open", { tenantHost: tenant, start: addressShape(start) });
+      log("signin.open", { tenantHost: tenant, start: addressShape(start), resumed });
       const ses = session.fromPartition(partition);
       ses.setPermissionRequestHandler((_contents, _permission, callback) => {
         callback(false);
@@ -72,6 +93,8 @@ export function createSignInOpener(
       // Signed in once the identity provider has sent the person back to BI Publisher on the tenant.
       let leftTenant = false;
       let finished = false;
+      /** The page on the screen. */
+      let shown = "";
       const finish = (outcome: SignInOutcome): void => {
         if (finished) return;
         finished = true;
@@ -123,9 +146,11 @@ export function createSignInOpener(
       win.webContents.on("did-navigate", (_event, url) => {
         try {
           const u = new URL(url);
+          shown = url;
           log("signin.loaded", { ...hopOf(url), leftTenant });
           win.setTitle(`Sign in - ${u.hostname}`);
-          if (u.hostname.toLowerCase() === tenant && leftTenant && u.pathname.startsWith("/xmlpserver") && !/login/i.test(u.pathname)) finish({ ok: true });
+          // A resumed session can still be good: then BI Publisher opens with no login page in between.
+          if (isAfterSignIn(url, tenant) && (leftTenant || resumed) && u.pathname.startsWith("/xmlpserver")) finish({ ok: true });
         } catch {
           // An unreadable address is ignored; the guard has already judged it.
         }
@@ -135,9 +160,9 @@ export function createSignInOpener(
         // -3 means a navigation was replaced by another one (a redirect), which is normal.
         if (isMainFrame && code !== -3) finish({ ok: false, kind: "failed", message: LOAD_FAILED });
       });
-      // Closing the window by hand means "I am done". The caller checks that it worked by running a test query.
+      // Closing the window by hand means "I am done" on a page of the tenant, and "never mind" on a login page.
       win.on("closed", () => {
-        finish({ ok: true });
+        finish(isAfterSignIn(shown, tenant) ? { ok: true } : { ok: false, kind: "cancelled", message: "The sign-in window was closed before the sign-in ended." });
       });
       void win.loadURL(start).catch(() => undefined);
     });

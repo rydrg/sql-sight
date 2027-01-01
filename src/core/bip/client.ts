@@ -11,7 +11,8 @@ import { applyRowLimit } from "../sql/rowLimit";
 import { validateSelectOnly } from "../sql/validator";
 import { err, ok } from "./errors";
 import type { BipError, Result } from "./errors";
-import { basicAuthHeader, buildEndpointUrl, buildRunReportRequest, CONTENT_TYPE, SOAP_ACTION } from "./request";
+import { buildReportRequest, FORM_CONTENT_TYPE, readReportReply } from "./reportAddress";
+import { basicAuthHeader, buildEndpointUrl, buildRunReportRequest, CONTENT_TYPE, myFoldersProblem, SOAP_ACTION } from "./request";
 import { parseRowset } from "./rowset";
 import type { QueryResult } from "./rowset";
 import { parseSoapResponse } from "./soapResponse";
@@ -32,6 +33,10 @@ export interface HttpResponse {
   readonly status: number;
   /** Text, or its UTF-8 bytes. A transport gives bytes, so a large reply becomes text only on the worker thread. */
   readonly body: string | Uint8Array<ArrayBuffer>;
+  /** For a redirect on the same server: the path it pointed to, with no host or query. It is not followed; only BI Publisher's page about a failed report is read, into `body`. */
+  readonly redirectPath?: string;
+  /** "report": the report XML itself (browser sign-in). Set by the client. Default: a SOAP message. */
+  readonly format?: "report";
 }
 
 /** The body as text, or only its start. */
@@ -47,7 +52,7 @@ export interface BipConnection {
   readonly tenantUrl: string;
   readonly reportPath: string;
   readonly username: string;
-  /** "session": the call is authenticated by the browser sign-in's cookies, with no user name or password. Default "password". */
+  /** "session": the report's own address is called with the cookies of the browser sign-in, with no user name or password. Default "password": the SOAP service. */
   readonly auth?: "password" | "session";
   /** Reads the password at call time (from the credential store). It is never kept by the client. */
   readonly getPassword: () => Promise<string>;
@@ -78,8 +83,9 @@ export class ResponseTooLargeError extends Error {
 }
 const TOO_LARGE: BipError = { kind: "too_large", message: "The result is too large for SQL Sight. Select fewer columns, or lower the row limit." };
 
-/** Read a complete reply: the SOAP envelope, the report inside it, and the rows inside that. */
+/** Read a complete reply: the report itself, or the SOAP envelope, the report inside it, and the rows inside that. */
 export function readReply(response: HttpResponse, maxRows: number): Result<QueryResult> {
+  if (response.format === "report") return readReportReply({ status: response.status, text: bodyText(response), redirectPath: response.redirectPath }, maxRows);
   const soap = parseSoapResponse(response.status, bodyText(response));
   if (!soap.ok) return err(soap.error);
   const xml = decodeBase64Utf8(soap.value.reportBase64);
@@ -107,19 +113,26 @@ export function createBipClient(transport: HttpTransport, connection: BipConnect
         return err({ kind: "validation", code: validation.code, message: validation.message, position: validation.position });
       }
 
-      const endpoint = buildEndpointUrl(connection.tenantUrl);
-      if (!endpoint.ok) return err(endpoint.error);
+      const wrongFolder = myFoldersProblem(connection.reportPath);
+      if (wrongFolder !== null) return err(wrongFolder);
 
       const limited = applyRowLimit(options.sql, options.maxRows);
 
-      const session = connection.auth === "session";
-      let password = "";
-      if (!session) {
-        try {
-          password = await connection.getPassword();
-        } catch {
-          return err({ kind: "auth", message: "The saved password could not be read from the credential store." });
-        }
+      if (connection.auth === "session") {
+        const report = buildReportRequest(connection.tenantUrl, connection.reportPath, limited.sql);
+        if (!report.ok) return err(report.error);
+        const answer = await send(transport, report.url, report.body, { "Content-Type": FORM_CONTENT_TYPE }, options);
+        return answer.ok ? read({ ...answer.value, format: "report" }, options.maxRows, options.signal) : err(answer.error);
+      }
+
+      const endpoint = buildEndpointUrl(connection.tenantUrl);
+      if (!endpoint.ok) return err(endpoint.error);
+
+      let password: string;
+      try {
+        password = await connection.getPassword();
+      } catch {
+        return err({ kind: "auth", message: "The saved password could not be read from the credential store." });
       }
 
       const request = buildRunReportRequest({
@@ -127,13 +140,11 @@ export function createBipClient(transport: HttpTransport, connection: BipConnect
         sql: limited.sql,
         username: connection.username,
         password,
-        sessionAuth: session,
       });
       if (!request.ok) return err(request.error);
 
-      const outcome = await send(transport, endpoint.url, request.body, session ? null : basicAuthHeader(connection.username, password), options);
+      const outcome = await send(transport, endpoint.url, request.body, { "Content-Type": CONTENT_TYPE, SOAPAction: SOAP_ACTION, Authorization: basicAuthHeader(connection.username, password) }, options);
       if (!outcome.ok) return err(outcome.error);
-      if (session && signInExpired(outcome.value)) return err({ kind: "auth", message: SIGN_IN_EXPIRED });
 
       return read(outcome.value, options.maxRows, options.signal);
     },
@@ -144,7 +155,7 @@ async function send(
   transport: HttpTransport,
   url: string,
   body: string,
-  authorization: string | null,
+  headers: Readonly<Record<string, string>>,
   options: RunQueryOptions,
 ): Promise<Result<HttpResponse>> {
   const controller = new AbortController();
@@ -161,7 +172,7 @@ async function send(
   try {
     const response = await transport.post({
       url,
-      headers: { "Content-Type": CONTENT_TYPE, SOAPAction: SOAP_ACTION, ...(authorization === null ? {} : { Authorization: authorization }) },
+      headers,
       body,
       signal: controller.signal,
     });
@@ -178,13 +189,6 @@ async function send(
   }
 }
 
-export const SIGN_IN_EXPIRED = "Your browser sign-in has expired or was not completed. Sign in again.";
-
-/** With browser sign-in, an expired session is answered by a redirect to the login page, a 401, or the login page itself. */
-function signInExpired(response: HttpResponse): boolean {
-  if ((response.status >= 300 && response.status < 400) || response.status === 401) return true;
-  return /^\s*<(?:!doctype\s+html|html)\b/i.test(bodyText(response, 200));
-}
 
 /** The thrown value is never shown: it can carry the URL or headers. */
 function classifyTransportFailure(timedOut: boolean, cancelled: boolean, timeoutMs: number): BipError {
