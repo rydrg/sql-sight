@@ -6,6 +6,8 @@ describe("toasts", () => {
     expect(durationMs("error")).toBe(-1);
     expect(durationMs("ok")).toBeGreaterThan(0);
     expect(durationMs("info")).toBe(durationMs("ok"));
+    // A message with a report path in it stays longer.
+    expect(durationMs("ok", "x".repeat(101))).toBeGreaterThan(durationMs("ok", "Saved."));
   });
   it("maps each kind to a Fluent intent and a title", () => {
     expect(intentOf("ok")).toBe("success");

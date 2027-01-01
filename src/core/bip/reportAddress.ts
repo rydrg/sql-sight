@@ -7,17 +7,17 @@
  * it does not end up in the access logs of a server or proxy. The reply is the report XML itself.
  */
 
-import { encodeUtf8Base64 } from "../util/base64";
+
 import { err } from "./errors";
 import type { BipError, Result } from "./errors";
-import { buildEndpointUrl, SQL_PARAMETER, validateReportPath } from "./request";
+import { buildEndpointUrl, EXPLAIN_PARAMETER, sqlParameters, validateReportPath } from "./request";
 import { parseRowset } from "./rowset";
 import type { QueryResult } from "./rowset";
 import { classifyFault, NO_REPORT_ACCESS } from "./soapResponse";
 
 export const FORM_CONTENT_TYPE = "application/x-www-form-urlencoded; charset=utf-8";
 export const SIGN_IN_EXPIRED = "Your browser sign-in has ended. Sign in again: run a query, or open Settings, then Environments.";
-const QUERY_FAILED: BipError = { kind: "fault", message: "BI Publisher could not run this query, and did not say why. Check the names of the tables and columns." };
+const QUERY_FAILED: BipError = { kind: "fault", unexplained: true, message: "BI Publisher could not run this query, and did not say why. Check the names of the tables and columns." };
 
 const BAD_PATH: BipError = { kind: "config", message: "The report path must start with / and be a valid BI Publisher path." };
 /** BI Publisher sends people here when they may not open a report, and also when the report does not exist. */
@@ -39,7 +39,7 @@ export type ReportRequest =
   | { readonly ok: false; readonly error: BipError };
 
 /** The address of the report and the form that runs it. Each part of the path is encoded, so a path can only name a report. */
-export function buildReportRequest(tenantUrl: string, reportPath: string, sql: string): ReportRequest {
+export function buildReportRequest(tenantUrl: string, reportPath: string, sql: string, explain = false): ReportRequest {
   const endpoint = buildEndpointUrl(tenantUrl);
   if (!endpoint.ok) return endpoint;
   const pathError = validateReportPath(reportPath);
@@ -57,7 +57,8 @@ export function buildReportRequest(tenantUrl: string, reportPath: string, sql: s
     _xpt: "1", // the document, not the report viewer
     _xmode: "4", // the document only, with no page around it
     _xf: "xml",
-    [SQL_PARAMETER]: encodeUtf8Base64(sql),
+    ...Object.fromEntries(sqlParameters(sql)),
+    ...(explain ? { [EXPLAIN_PARAMETER]: "1" } : {}),
   });
   return { ok: true, url: `${new URL(endpoint.url).origin}/xmlpserver/${path}`, body: form.toString() };
 }

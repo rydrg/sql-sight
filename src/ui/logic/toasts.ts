@@ -4,8 +4,10 @@ export type ToastKind = "ok" | "error" | "info";
 export const MAX_TOASTS = 4;
 
 /** How long a toast stays. A problem stays until the person closes it (-1). */
-export function durationMs(kind: ToastKind): number {
-  return kind === "error" ? -1 : 5000;
+export function durationMs(kind: ToastKind, text = ""): number {
+  if (kind === "error") return -1;
+  // A long message needs more time to read.
+  return text.length > 100 ? 10_000 : 5000;
 }
 
 /** Fluent's name for the kind: it picks the icon and the colour. */

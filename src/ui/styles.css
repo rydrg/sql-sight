@@ -554,12 +554,30 @@ main.main {
 .field-error {
   color: var(--danger);
 }
-.dialog-test {
+.form-note {
+  margin: -2px 0 16px;
+}
+.path-row {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 36px;
-  margin: 6px 0 12px;
+  gap: 8px;
+}
+.path-row .input {
+  flex: 1;
+  min-width: 0;
+}
+.path-row .btn {
+  flex: none;
+}
+.path-row .btn[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+.dialog-test {
+  margin: 16px 0 12px;
+}
+.dialog-test .notice {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
 }
 .notice {
   margin: 0;
@@ -1552,10 +1570,10 @@ body {
 }
 .env-list-panel {
   display: flex;
-  flex: 0 0 280px;
+  flex: 0 0 320px;
   flex-direction: column;
   min-height: 0;
-  padding: 16px 12px;
+  padding: 16px 20px 16px 12px;
   border-right: 1px solid var(--divider);
   overflow: auto;
 }
@@ -1762,6 +1780,15 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* Wider than Fluent's 292 pixels: a message can hold a report path. */
+.fui-Toaster.fui-Toaster {
+  width: min(440px, calc(100vw - 32px));
+}
+/* The text also uses the space below Copy and Close. */
+.fui-ToastBody.fui-ToastBody {
+  grid-column: 2 / -1;
+  overflow-wrap: anywhere;
+}
 .toast-actions {
   display: inline-flex;
   gap: 12px;
@@ -2094,12 +2121,44 @@ input[type="text"] {
   white-space: nowrap;
 }
 
-/* Settings, Environments: away from the list, so it is not selected by accident */
+/* Settings, Environments: at the bottom, away from the list, so it is not selected by accident */
 .env-delete-all {
+  flex: none;
   margin-top: auto;
 }
-.env-list + .env-delete-all {
-  margin-top: 24px;
+.env-list {
+  margin-bottom: 24px;
+}
+
+/* Create the report: in which environment, and where */
+.report-target {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0 0 16px;
+}
+.report-target dt {
+  color: var(--muted);
+}
+.report-target dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.report-place {
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+.report-place legend {
+  padding: 0;
+  font-weight: 600;
+}
+.report-place .radio {
+  display: block;
+  padding: 8px 0 0;
+}
+.report-place .field-hint {
+  margin: 2px 0 0 24px;
 }
 
 /* The rows of the last run. */

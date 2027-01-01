@@ -38,10 +38,12 @@ One report runs all queries. [Set up BI Publisher](bi-publisher-setup.md) explai
 
 | Item | Value |
 |---|---|
-| User name and password | `POST /xmlpserver/services/PublicReportService_v11`: SOAP 1.1, operation `runReport`, with HTTP Basic, and `userID` and `password` in the body |
+| Basic Auth | `POST /xmlpserver/services/ExternalReportWSSService`: SOAP 1.2, operation `runReport`, with HTTP Basic only |
+| Basic Auth (legacy) | `POST /xmlpserver/services/PublicReportService_v11`: SOAP 1.1, operation `runReport`, with HTTP Basic, and `userID` and `password` in the body |
 | SSO | `POST /xmlpserver/<report path>`: a form with `_xpt=1`, `_xmode=4`, `_xf=xml` and the parameter, with the cookies of the sign-in window |
 | Parameter | `query1`: the full query, as base64 with no line breaks |
-| Largest query | 23,900 bytes, because the report has a 32,000 character variable |
+| Longer queries | Above 24,000 bytes: in pieces, in `part1` to `part9`, with the length in `length1`. `query1` then holds a query that only returns a message, so a report without these parameters never runs a cut query. |
+| Largest query | 200,000 bytes |
 | Answer | XML: `ROWSET`, then one `ROW` for each row. In a SOAP message it is base64. |
 
 SSO does not use the SOAP service, because that service checks a user name and password in every message and ignores the signed-in session (`src/core/bip/reportAddress.ts`). The query goes in the body of the request, not in the address, so that it stays out of access logs. Redirects are not followed, and the query is never sent again:
@@ -51,6 +53,10 @@ SSO does not use the SOAP service, because that service checks a user name and p
 | Another server, or a login page | The sign-in has ended. |
 | `/xmlpserver/deny.jsp` | No access to the report, or no such report. |
 | `/xmlpserver/viewer/oom.jsp` | The query failed, for example because of a wrong table name. The sign-in still works. SQL Sight reads this page with a `GET`, to find the `ORA-` line. |
+
+**Creating the report** (`src/core/bip/publish.ts`): only when the user asks. SQL Sight uploads the data model and the report (`reportFiles.ts`) to a folder named `SQL Sight`, over the old ones, and runs the report once. Basic Auth uses `CatalogService`: `createFolder`, then `uploadObject`. That service does not overwrite, so an old object is deleted first (`deleteObject`, only for these two paths). SSO uses the address of BI Publisher's own catalog page (`/xmlpserver/servlet/res`), which Oracle does not document.
+
+**Oracle errors:** the data model returns an error as one row with the column `SQLSIGHT_ERROR`. With SSO, if a query fails without a reason, SQL Sight runs it once more with `explain1=1`.
 
 Facts that the parser depends on:
 

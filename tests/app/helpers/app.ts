@@ -285,10 +285,11 @@ export class RunningApp {
     await this.reload();
   }
   /** Add a Dev environment with browser sign-in, then load the page again. */
-  async addSsoEnvironment(name: string, tenantUrl: string, reportPath: string): Promise<void> {
+  async addSsoEnvironment(name: string, tenantUrl: string, reportPath: string, authMode: "sso" | "basic" = "sso"): Promise<void> {
     await this.evaluate(`(async () => {
-      const saved = await sqlsight.saveEnvironment({ environment: { name: ${JSON.stringify(name)}, type: "dev", tenantUrl: ${JSON.stringify(tenantUrl)}, reportPath: ${JSON.stringify(reportPath)}, username: "", authMode: "sso" } });
+      const saved = await sqlsight.saveEnvironment({ environment: { name: ${JSON.stringify(name)}, type: "dev", tenantUrl: ${JSON.stringify(tenantUrl)}, reportPath: ${JSON.stringify(reportPath)}, username: ${JSON.stringify(authMode === "basic" ? "test.user" : "")}, authMode: ${JSON.stringify(authMode)} } });
       if (!saved.ok) throw new Error(saved.error.message);
+      if (${String(authMode === "basic")}) await sqlsight.setPassword({ environmentId: saved.value.environment.id, password: "Test-Only-Value-1" });
     })()`);
     await this.reload();
   }

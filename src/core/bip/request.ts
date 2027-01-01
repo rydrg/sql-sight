@@ -14,6 +14,46 @@ export const SOAP_ACTION = '""';
 export const CONTENT_TYPE = "text/xml; charset=utf-8";
 /** Name of the single text parameter of the proxy report. */
 export const SQL_PARAMETER = "query1";
+/** "1" asks the report to read the rows first, so that an error in them can be named. Older reports do not have it, and ignore it. */
+export const EXPLAIN_PARAMETER = "explain1";
+
+/** A longer query goes in pieces, one in each of these. Older reports do not have them. */
+export const PART_PARAMETERS = ["part1", "part2", "part3", "part4", "part5", "part6", "part7", "part8", "part9"] as const;
+/** The length of a query in pieces, in UTF-16 units, which is how the database counts a CLOB. The report refuses a query of another length. */
+export const LENGTH_PARAMETER = "length1";
+/** Bytes of SQL in one parameter: 32,000 characters as base64, the size of the variable in the report. */
+export const PART_BYTES = 24_000;
+/** What a report without the pieces runs instead of a cut query, which could return the wrong rows. The column is the one for errors (reportFiles.ts). */
+const TOO_LONG_FOR_REPORT = "SELECT 'SQL Sight: This report takes a query of up to 24 KB. To run a longer one, create the report again in Settings, then Environments.' AS SQLSIGHT_ERROR FROM dual";
+
+/** The parameters that carry a query, each as base64 of whole characters. */
+export function sqlParameters(sql: string): readonly (readonly [name: string, value: string])[] {
+  const encoder = new TextEncoder();
+  if (encoder.encode(sql).length <= PART_BYTES) return [[SQL_PARAMETER, encodeUtf8Base64(sql)]];
+  const pieces: string[] = [];
+  let piece = "";
+  let size = 0;
+  for (const character of sql) {
+    const bytes = encoder.encode(character).length;
+    if (size + bytes > PART_BYTES) {
+      pieces.push(piece);
+      piece = "";
+      size = 0;
+    }
+    piece += character;
+    size += bytes;
+  }
+  pieces.push(piece);
+  // The validator refuses a query this long first.
+  if (pieces.length > PART_PARAMETERS.length) throw new RangeError("The query has too many pieces.");
+  return [[SQL_PARAMETER, encodeUtf8Base64(TOO_LONG_FOR_REPORT)], [LENGTH_PARAMETER, String(sql.length)], ...pieces.map((text, i) => [PART_PARAMETERS[i] ?? "", encodeUtf8Base64(text)] as const)];
+}
+
+/** The same parameters in a SOAP message. */
+function soapParameters(sql: string): string {
+  const items = sqlParameters(sql).map(([name, value]) => `<pub:item><pub:name>${name}</pub:name><pub:values><pub:item>${value}</pub:item></pub:values></pub:item>`);
+  return `<pub:parameterNameValues>${items.join("")}</pub:parameterNameValues>`;
+}
 
 /** Characters allowed in XML 1.0 text. Anything else cannot be sent safely. */
 const XML_TEXT = /^[\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]*$/u;
@@ -101,20 +141,38 @@ export function buildRunReportRequest(p: RunReportParams): RequestResult {
     return { ok: false, error: { kind: "config", message: "The user name or password contains a character that cannot be sent." } };
   }
 
-  const sqlBase64 = encodeUtf8Base64(p.sql);
+
   const body =
     `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:pub="${NAMESPACE}">` +
     "<soap:Body><pub:runReport><pub:reportRequest>" +
     "<pub:attributeFormat>xml</pub:attributeFormat>" +
     "<pub:byPassCache>true</pub:byPassCache><pub:flattenXML>false</pub:flattenXML>" +
-    `<pub:parameterNameValues><pub:item><pub:name>${SQL_PARAMETER}</pub:name>` +
-    `<pub:values><pub:item>${sqlBase64}</pub:item></pub:values></pub:item></pub:parameterNameValues>` +
+    soapParameters(p.sql) +
     `<pub:reportAbsolutePath>${escapeXml(p.reportPath)}</pub:reportAbsolutePath>` +
     "<pub:sizeOfDataChunkDownload>-1</pub:sizeOfDataChunkDownload>" +
     "</pub:reportRequest>" +
     `<pub:userID>${escapeXml(p.username)}</pub:userID><pub:password>${escapeXml(p.password)}</pub:password>` +
     "</pub:runReport></soap:Body></soap:Envelope>";
   return { ok: true, body };
+}
+
+const WSS_PATH = "/xmlpserver/services/ExternalReportWSSService";
+const WSS_NAMESPACE = "http://xmlns.oracle.com/oxp/service/PublicReportService";
+export const WSS_CONTENT_TYPE = "application/soap+xml; charset=utf-8";
+
+/** Basic Auth: the newer report service. The user name and password go only in the Authorization header, never in the message. */
+export function buildWssRequest(tenantUrl: string, reportPath: string, sql: string): { readonly ok: true; readonly url: string; readonly body: string } | { readonly ok: false; readonly error: BipError } {
+  const endpoint = buildEndpointUrl(tenantUrl);
+  if (!endpoint.ok) return endpoint;
+  const pathError = validateReportPath(reportPath);
+  if (pathError !== null) return { ok: false, error: pathError };
+  const body =
+    `<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope" xmlns:pub="${WSS_NAMESPACE}"><soap:Header/><soap:Body><pub:runReport><pub:reportRequest>` +
+    "<pub:attributeFormat>xml</pub:attributeFormat><pub:byPassCache>true</pub:byPassCache>" +
+    soapParameters(sql) +
+    `<pub:reportAbsolutePath>${escapeXml(reportPath)}</pub:reportAbsolutePath><pub:sizeOfDataChunkDownload>-1</pub:sizeOfDataChunkDownload>` +
+    "</pub:reportRequest></pub:runReport></soap:Body></soap:Envelope>";
+  return { ok: true, url: `${new URL(endpoint.url).origin}${WSS_PATH}`, body };
 }
 
 /** HTTP Basic header value. Built per call; never stored or logged. */

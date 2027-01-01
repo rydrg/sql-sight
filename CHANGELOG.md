@@ -3,6 +3,11 @@
 ## Unreleased
 
 - Browser sign-in (SSO) now runs queries. SQL Sight opens the report at its own address with the browser sign-in, because the service it used before accepts only a user name and password.
+- SQL Sight can create its data model and report in BI Publisher, in a folder named SQL Sight, in My Folders or under Custom. It asks first, and overwrites only its own two objects.
+- The new data model passes on Oracle errors, also with SSO.
+- Queries can have up to 200,000 bytes (before: 23,900). This needs a report that SQL Sight created, or the new data model.
+- An Oracle error is shown without the Java text before it.
+- Three sign-in methods: Basic Auth, Browser sign-in (SSO) and Basic Auth (legacy). Existing environments with a user name and password use the legacy one.
 - A report in My Folders works. Start its path with `/~` and the user name. SQL Sight keeps that name out of the diagnostic log.
 - With SSO, SQL Sight asks the user to sign in only when a query runs and it is necessary, and then runs the query. The sign-in button in the toolbar is gone.
 - With SSO, a wrong query, a report without access and an ended sign-in have different messages.

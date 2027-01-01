@@ -239,6 +239,67 @@ describe("runQuery: secrets never appear in results or errors", () => {
   });
 });
 
+const errorRow = (text: string): string => `<ROWSET><QUERY1>q</QUERY1><ROW><SQLSIGHT_ERROR>${text}</SQLSIGHT_ERROR></ROW></ROWSET>`;
+
+describe("runQuery: a long query", () => {
+  // Characters of 1, 2, 3 and 4 bytes, so that a cut can fall inside one.
+  const long = `select '${"aé中😀".repeat(6000)}' as a from dual`;
+  const sentOf = (r: HttpRequest | undefined): Map<string, string> =>
+    r?.headers["Content-Type"]?.startsWith("application/x-www") === true
+      ? new Map(new URLSearchParams(r.body))
+      : new Map([...(r?.body ?? "").matchAll(/<pub:name>(\w+)<\/pub:name><pub:values><pub:item>([^<]*)</g)].map((m) => [m[1] ?? "", m[2] ?? ""]));
+
+  it.each(["password", "basic", "session"] as const)("goes in whole pieces with its length (%s)", async (auth) => {
+    const t = reply(200, auth === "session" ? rows2 : envelope(rows2));
+    expect((await createBipClient(t, { ...connection, auth }).runQuery({ ...opts, sql: long })).ok).toBe(true);
+    const sent = sentOf(t.requests[0]);
+    const parts = [...sent].filter(([name]) => name.startsWith("part"));
+    expect(parts.map(([name]) => name)).toEqual(["part1", "part2", "part3"]);
+    for (const [, value] of parts) expect(value.length).toBeLessThanOrEqual(32_000);
+    const whole = parts.map(([, value]) => decodeBase64Utf8(value)).join("");
+    expect(whole).toBe(`${long}\nFETCH FIRST 101 ROWS ONLY`);
+    expect(sent.get("length1")).toBe(String(whole.length));
+    // An older report runs only query1. It must never be a piece of the query.
+    expect(decodeBase64Utf8(sent.get("query1") ?? "")).toMatch(/^SELECT 'SQL Sight: This report takes .*' AS SQLSIGHT_ERROR FROM dual$/);
+  });
+  it("sends a short query as before, in one parameter", async () => {
+    const t = reply(200, envelope(rows2));
+    await createBipClient(t, connection).runQuery(opts);
+    expect([...sentOf(t.requests[0]).keys()]).toEqual(["query1"]);
+  });
+  it("takes a query of the full size, with its row limit", async () => {
+    const t = reply(200, envelope(rows2));
+    const sql = `select '${"中".repeat(66_600)}' as a from dual`;
+    expect((await createBipClient(t, connection).runQuery({ ...opts, sql })).ok).toBe(true);
+    expect([...sentOf(t.requests[0]).keys()].at(-1)).toBe("part9");
+  });
+  it("shows the report's own message without a prefix", async () => {
+    const e = errorOf(await createBipClient(reply(200, envelope(errorRow("SQL Sight: This report takes a query of up to 24 KB."))), connection).runQuery(opts));
+    expect(e).toEqual({ kind: "fault", message: "This report takes a query of up to 24 KB." });
+  });
+});
+
+describe("runQuery: Basic Auth with the newer service", () => {
+  const basic: BipConnection = { ...connection, auth: "basic" };
+  it("sends the password only in the header, and the SQL only as base64", async () => {
+    const t = reply(200, envelope(rows2));
+    expect((await createBipClient(t, basic).runQuery(opts)).ok).toBe(true);
+    const sent = t.requests[0];
+    expect(sent?.url).toBe("https://tenant.example.com/xmlpserver/services/ExternalReportWSSService");
+    expect(sent?.headers).toEqual({ "Content-Type": "application/soap+xml; charset=utf-8", Authorization: `Basic ${btoa(`test.user:${PASSWORD}`)}` });
+    expect(sent?.body).not.toMatch(/select a, b|userID|password|S3cret/);
+  });
+  it("points to the legacy sign-in when the service refuses the kind of sign-in", async () => {
+    const e = errorOf(await createBipClient(reply(500, fault("InvalidSecurity : error in processing the WS-Security security header")), basic).runQuery(opts));
+    expect(e.kind).toBe("auth");
+    expect(e.message).toContain("legacy");
+  });
+  it("turns the error row of SQL Sight's report into the Oracle error", async () => {
+    const e = errorOf(await createBipClient(reply(200, envelope(errorRow("ORA-00942: table or view does not exist"))), basic).runQuery(opts));
+    expect(e).toEqual({ kind: "database", code: "ORA-00942", message: "ORA-00942: table or view does not exist" });
+  });
+});
+
 describe("runQuery: browser sign-in (session cookies)", () => {
   const session: BipConnection = {
     tenantUrl: "https://tenant.example.com",
@@ -274,6 +335,33 @@ describe("runQuery: browser sign-in (session cookies)", () => {
     const pending = createBipClient(hang(), session).runQuery({ ...opts, signal: c.signal });
     c.abort();
     expect(errorOf(await pending).kind).toBe("cancelled");
+  });
+
+  const failedPage: HttpResponse = { status: 302, body: "", redirectPath: "/xmlpserver/viewer/oom.jsp" };
+  const explained = (r: HttpRequest): boolean => new URLSearchParams(r.body).get("explain1") === "1";
+  it("shows the Oracle error of SQL Sight's report at the first try", async () => {
+    const t = reply(200, errorRow("ORA-00904: &quot;X&quot;: invalid identifier"));
+    expect(errorOf(await createBipClient(t, session).runQuery(opts))).toMatchObject({ kind: "database", code: "ORA-00904" });
+    expect(t.requests).toHaveLength(1);
+  });
+  it("asks once for the reason when rows cannot be read", async () => {
+    const t = new FakeTransport((r) => Promise.resolve(explained(r) ? { status: 200, body: errorRow("ORA-19202: Error occurred in XML processing\nORA-01722: invalid number\nORA-06512: at line 1") } : failedPage));
+    expect(errorOf(await createBipClient(t, session).runQuery(opts))).toMatchObject({ kind: "database", code: "ORA-01722" });
+    expect(t.requests.map(explained)).toEqual([false, true]);
+  });
+  it("keeps the first answer when an older report cannot give the reason", async () => {
+    const t = new FakeTransport(() => Promise.resolve(failedPage));
+    expect(errorOf(await createBipClient(t, session).runQuery(opts)).message).toContain("could not run this query");
+    expect(t.requests).toHaveLength(2);
+  });
+  it("does not ask again after other failures", async () => {
+    const t = new FakeTransport(() => Promise.resolve({ status: 302, body: "" }));
+    await createBipClient(t, session).runQuery(opts);
+    expect(t.requests).toHaveLength(1);
+  });
+  it("does not mistake a person's own rows for an error", async () => {
+    const two = "<ROWSET><ROW><SQLSIGHT_ERROR>a</SQLSIGHT_ERROR></ROW><ROW><SQLSIGHT_ERROR>b</SQLSIGHT_ERROR></ROW></ROWSET>";
+    expect((await createBipClient(reply(200, two), session).runQuery(opts)).ok).toBe(true);
   });
 
   it("tells a report without access from an expired sign-in", async () => {

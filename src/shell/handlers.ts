@@ -15,7 +15,8 @@ import type { MetadataProgress } from "../core/ipc/contracts";
 import { COMMON_OBJECTS } from "../core/metadata/commonObjects";
 import { commonColumnsOf } from "../core/metadata/commonColumns";
 import { createBipClient } from "../core/bip/client";
-import type { HttpTransport } from "../core/bip/client";
+import type { BipConnection, HttpTransport } from "../core/bip/client";
+import { publishReport } from "../core/bip/publish";
 import type { BipError } from "../core/bip/errors";
 import { NO_DIAGNOSTICS } from "../core/diagnostics/log";
 import type { DiagnosticFields, DiagnosticSink } from "../core/diagnostics/log";
@@ -176,6 +177,21 @@ export function createHandlers(deps: HandlerDeps): Handlers {
   /** The page of the release the last update check found. Kept in the shell: the window never supplies an address. */
   let updatePageUrl = RELEASES_PAGE_URL;
 
+  /** How to reach an environment. `saved.missing` is set when there is no password for it. */
+  const connectionOf = (env: Environment, saved: { missing: boolean }): Omit<BipConnection, "reportPath"> => ({
+    tenantUrl: env.tenantUrl,
+    username: env.username,
+    auth: env.authMode === "sso" ? "session" : env.authMode,
+    getPassword: async () => {
+      const password = await deps.credentials.getPassword(env.id);
+      if (password === null) {
+        saved.missing = true;
+        throw new Error("no saved password");
+      }
+      return password;
+    },
+  });
+
   /** Run SQL against an environment. Used by queries, the connection test and metadata. */
   async function execute(
     env: Environment,
@@ -197,21 +213,11 @@ export function createHandlers(deps: HandlerDeps): Handlers {
         log("query.end", { environmentId: env.id, ok: false, kind: "auth", note: "not signed in" });
         return { ok: false, error: { kind: "auth", message: "You are not signed in. Sign in first: run a query, or open Settings, then Environments." }, durationMs: 0 };
       }
+      if (env.reportPath === "") {
+        return { ok: false, error: { kind: "config", message: "This environment has no report yet. Open Settings, then Environments, to create it or to enter its path." }, durationMs: 0 };
+      }
       const saved = { missing: false };
-      const client = createBipClient(viaBrowser ? deps.sso.transport(env.id) : deps.transport, {
-        tenantUrl: env.tenantUrl,
-        reportPath: env.reportPath,
-        username: env.username,
-        auth: viaBrowser ? "session" : "password",
-        getPassword: async () => {
-          const password = await deps.credentials.getPassword(env.id);
-          if (password === null) {
-            saved.missing = true;
-            throw new Error("no saved password");
-          }
-          return password;
-        },
-      }, deps.work.read);
+      const client = createBipClient(viaBrowser ? deps.sso.transport(env.id) : deps.transport, { ...connectionOf(env, saved), reportPath: env.reportPath }, deps.work.read);
       const outcome = await client.runQuery({ sql, maxRows, timeoutMs: timeoutSeconds * 1000, signal: controller.signal });
       const durationMs = Math.max(0, Math.round(deps.nowMs() - started));
       log("query.end", outcome.ok ? { environmentId: env.id, ok: true, ms: durationMs } : { environmentId: env.id, ok: false, ...failureFields(outcome.error), ms: durationMs });
@@ -1052,6 +1058,33 @@ export function createHandlers(deps: HandlerDeps): Handlers {
 
     getSignInStatus() {
       return Promise.resolve(succeed({ statuses: deps.sso.states() }));
+    },
+
+    async publishReport(request) {
+      const env = deps.environments.get(request.environmentId);
+      if (env === undefined) return unknownEnvironment;
+      if (env.authMode === "password") return fail("invalid", "SQL Sight creates the report with Basic Auth or browser sign-in (SSO), not with Basic Auth (legacy).");
+      const viaBrowser = env.authMode === "sso";
+      if (viaBrowser && deps.sso.state(env.id) === null) return fail("auth", "You are not signed in. Sign in first.");
+      const log = deps.diagnostics ?? NO_DIAGNOSTICS;
+      const about = { environmentId: env.id, environmentType: env.type, place: request.place };
+      log("report.publish", about);
+      const controller = new AbortController();
+      inflight.set(request.requestId, controller);
+      try {
+        const saved = { missing: false };
+
+        const outcome = await publishReport(viaBrowser ? deps.sso.transport(env.id) : deps.transport, connectionOf(env, saved), request.place, controller.signal);
+        log("report.publish.end", outcome.ok ? { ...about, ok: true } : { ...about, ok: false, ...failureFields(outcome.error) });
+        if (!outcome.ok) {
+          if (viaBrowser && outcome.error.kind === "auth") deps.sso.markExpired(env.id);
+          return saved.missing ? fail("auth", "No password is saved for this environment. Enter it first.") : fromBip(outcome.error);
+        }
+        if (viaBrowser) deps.sso.confirm(env.id);
+        return succeed({ reportPath: outcome.value.reportPath });
+      } finally {
+        inflight.delete(request.requestId);
+      }
     },
 
     async signIn(request) {

@@ -75,7 +75,7 @@ describe("registerIpc", () => {
     expect(r).toMatchObject({ ok: false, error: { kind: "invalid_request" } });
     expect((r as { error: { message: string } }).error.message).toBe("SQL Sight had an internal problem. Try again.");
     expect(logged).toEqual([expect.stringMatching(/^runQuery: .*unexpected field "password"/)]);
-    const long = await f.send("runQuery", trusted, { requestId: "r1", environmentId: "e", tabId: "t", sql: "x".repeat(200_000), binds: {} });
+    const long = await f.send("runQuery", trusted, { requestId: "r1", environmentId: "e", tabId: "t", sql: "x".repeat(200_001), binds: {} });
     expect((long as { error: { message: string } }).error.message).toMatch(/^The query is too long/);
     expect(a.calls).toHaveLength(0);
   });

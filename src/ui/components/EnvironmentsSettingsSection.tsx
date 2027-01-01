@@ -1,3 +1,4 @@
+import { usesPassword } from "../../core/environments/environment";
 import { EmptyIcon } from "./Icons";
 import { useEffect, useState } from "react";
 import type { EnvironmentsState } from "../useEnvironments";
@@ -61,7 +62,7 @@ export function EnvironmentsSettingsSection({ environments, signIn, onChanged }:
     onChanged();
     setSelected(answer.value.environment.id);
     setResets((n) => n + 1);
-    toast("ok", `Created "${answer.value.environment.name}".${source.authMode === "password" ? " The password is not copied. Enter it before you test the connection." : ""}`);
+    toast("ok", `Created "${answer.value.environment.name}".${usesPassword(source.authMode) ? " The password is not copied. Enter it before you test the connection." : ""}`);
   };
   const remove = async (id: string): Promise<void> => {
     setConfirmDeleteId(null);

@@ -1,6 +1,7 @@
 /** A fake BI Publisher server with made-up people. The query text chooses the answer. */
 
 import { createServer } from "node:https";
+import { strFromU8, unzipSync } from "fflate";
 import type { AddressInfo } from "node:net";
 import { createTestCertificate } from "./certificate";
 
@@ -25,6 +26,8 @@ export interface ReportServer {
   readonly keyHash: string;
   /** The SQL of every request so far. */
   readonly queries: readonly string[];
+  /** The catalog paths of the objects that were uploaded, in order. */
+  readonly uploads: readonly string[];
   /** Browser sign-in: the cookies given so far stop working. */
   endSessions(): void;
   /** How many times the login page was opened. */
@@ -36,13 +39,66 @@ export interface ReportServer {
 export async function startReportServer(): Promise<ReportServer> {
   const certificate = createTestCertificate();
   const queries: string[] = [];
+  const uploads: string[] = [];
+  /** Keep an uploaded object, when it is a zip with the right file in it. */
+  const folders = new Set<string>();
+  const keep = (path: string, zip: Uint8Array): void => {
+    const files = unzipSync(zip);
+    const xml = files[path.endsWith(".xdm") ? "_datamodel.xdm" : "_report.xdo"];
+    if (xml === undefined) return;
+    // A report is good only when its data model is there.
+    const model = /<dataModel url="([^"]+)"/.exec(strFromU8(xml))?.[1];
+    if (path.endsWith(".xdm") || (model !== undefined && uploads.includes(model))) uploads.push(path);
+  };
+  const missing = (path: string): boolean => path.includes("_v1.xdo") && !uploads.includes(path);
   let session = 1;
   let logins = 0;
   const server = createServer({ key: certificate.key, cert: certificate.cert }, (request, response) => {
-    let body = "";
-    request.on("data", (part: Buffer) => { body += part.toString("utf8"); });
+    const parts: Buffer[] = [];
+    request.on("data", (part: Buffer) => { parts.push(part); });
     request.on("end", () => {
+      const raw = Buffer.concat(parts);
+      const body = raw.toString("utf8");
       const path = request.url ?? "";
+      if (path === "/xmlpserver/services/v2/CatalogService") {
+        const value = (name: string): string => new RegExp(`<v2:${name}>([^<]*)<`).exec(body)?.[1] ?? "";
+        const operation = /<v2:(createFolder|deleteObject|uploadObject)>/.exec(body)?.[1] ?? "";
+        const target = value("reportObjectAbsolutePathURL");
+        let problem = "";
+        if (operation === "createFolder") {
+          if (folders.has(value("folderAbsolutePath"))) problem = "The folder already exists";
+          folders.add(value("folderAbsolutePath"));
+        } else if (operation === "deleteObject") {
+          const at = uploads.indexOf(value("objectAbsolutePath"));
+          if (at < 0) problem = "Object not found";
+          else uploads.splice(at, 1);
+        } else if (!folders.has(target.slice(0, target.lastIndexOf("/")))) problem = "No such folder";
+        else if (uploads.includes(target)) problem = "The object already exists";
+        else keep(target, Buffer.from(value("objectZippedData"), "base64"));
+        response.writeHead(problem === "" ? 200 : 500, { "content-type": "text/xml" });
+        response.end(envelope(problem === "" ? `<${operation}Response><${operation}Return>true</${operation}Return></${operation}Response>` : `<soapenv:Fault><faultstring>${problem}</faultstring></soapenv:Fault>`));
+        return;
+      }
+      if (path === "/xmlpserver/servlet/catalog") {
+        response.writeHead(200, { "content-type": "text/html" });
+        response.end('<html><input type="hidden" id="_sTkn" value="fakeToken1"><li value="/~test.person"></li></html>');
+        return;
+      }
+      if (path.startsWith("/xmlpserver/servlet/res?")) {
+        const binary = raw.toString("latin1");
+        const folder = /name="f"\r\n\r\n([^\r]*)/.exec(binary)?.[1] ?? "";
+        const name = /filename="([^"]+)z"\r\n[^\r]*\r\n\r\n/.exec(binary);
+        if (path.includes("_sTkn=fakeToken1") && name !== null) keep(`${folder}/${name[1] ?? ""}`, raw.subarray(name.index + name[0].length, binary.lastIndexOf("\r\n--")));
+        response.writeHead(200);
+        response.end();
+        return;
+      }
+      const soapPath = /<pub:reportAbsolutePath>([^<]*)</.exec(body)?.[1] ?? "";
+      if (missing(soapPath)) {
+        response.writeHead(500, { "content-type": "text/xml" });
+        response.end(envelope("<soapenv:Fault><faultstring>Report definition not found</faultstring></soapenv:Fault>"));
+        return;
+      }
       if (!path.startsWith("/xmlpserver/services/")) {
         // Browser sign-in: the home page is the login page, and a report runs at its own address.
         const cookie = `fake-session=${String(session)}`;
@@ -58,12 +114,14 @@ export async function startReportServer(): Promise<ReportServer> {
           return;
         }
         const allowed = (request.headers.cookie ?? "").split("; ").includes(cookie);
-        if (!allowed || path.includes("/Denied/")) {
+        if (!allowed || path.includes("/Denied/") || missing(decodeURIComponent(path).replace("/xmlpserver", ""))) {
           response.writeHead(302, { location: allowed ? "/xmlpserver/deny.jsp?report=x" : "/fake-login?code=x" });
           response.end();
           return;
         }
-        const query = Buffer.from(new URLSearchParams(body).get("query1") ?? "", "base64").toString("utf8");
+        const form = new URLSearchParams(body);
+        const parts = [...form].filter(([name]) => /^part\d$/.test(name)).map(([, value]) => Buffer.from(value, "base64").toString("utf8")).join("");
+        const query = form.has("length1") && String(parts.length) === form.get("length1") ? parts : Buffer.from(form.get("query1") ?? "", "base64").toString("utf8");
         queries.push(query);
         // As the real one does: a failed report leads to a page about it.
         if (query.includes("bad_table")) {
@@ -89,6 +147,7 @@ export async function startReportServer(): Promise<ReportServer> {
     url: `https://localhost:${String((server.address() as AddressInfo).port)}`,
     keyHash: certificate.keyHash,
     queries,
+    uploads,
     endSessions: () => { session += 1; },
     logins: () => logins,
     close: () => {

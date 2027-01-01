@@ -67,7 +67,7 @@ export interface HistorySettings {
 export const DEFAULT_HISTORY_SETTINGS: HistorySettings = { enabled: true, maxEntries: 1000, retentionDays: 90 };
 export const MAX_HISTORY_ENTRIES = 100_000;
 export const MAX_RETENTION_DAYS = 3650;
-export const MAX_HISTORY_SQL_CHARS = 100_000;
+export const MAX_HISTORY_SQL_CHARS = 200_000;
 export const MAX_PAGE_SIZE = 500;
 
 export type HistoryProblem =

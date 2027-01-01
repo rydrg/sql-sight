@@ -56,6 +56,7 @@ const good = {
   clearMetadata: { environmentId: "env-dev" },
   getMetadataSettings: {},
   getSignInStatus: {},
+  publishReport: { requestId: "r1", environmentId: "env-1", place: "custom" },
   signIn: { environmentId: "env-1" },
   signOut: { environmentId: "env-1" },
   getPreferences: {},
@@ -410,7 +411,7 @@ describe("Ask AI requests", () => {
     expect(fails("buildQuestion", { ...good, schema: [{ table: "T", columns: [5] }] })).toContain("column");
     expect(fails("buildQuestion", { ...good, schema: Array.from({ length: 6 }, () => ({ table: "T", columns: [] })) })).toContain("schema");
     expect(fails("buildQuestion", { ...good, error: "x".repeat(2001) })).toContain("error");
-    expect(fails("buildQuestion", { ...good, sql: "x".repeat(100_001) })).toContain("sql");
+    expect(fails("buildQuestion", { ...good, sql: "x".repeat(LIMITS.sqlChars + 1) })).toContain("sql");
   });
   it("takes only the question to open, never an address", () => {
     expect(validateRequest("askAssistant", { question: "Why?" }).ok).toBe(true);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EnvironmentSummary } from "../../src/core/ipc/contracts";
-import { checkForm, EMPTY_FORM, environmentOptionLabel, formFromEnvironment, isChanged, losesPassword, testBlocker } from "../../src/ui/logic/environmentForm";
+import { checkForm, createdMessage, EMPTY_FORM, environmentOptionLabel, formFromEnvironment, isChanged, losesPassword, testBlocker, testedMessage } from "../../src/ui/logic/environmentForm";
 import type { EnvironmentForm } from "../../src/ui/logic/environmentForm";
 
 const good: EnvironmentForm = {
@@ -42,7 +42,7 @@ describe("checkForm", () => {
   });
   it("has no default type, so an empty form asks for one", () => {
     const r = checkForm(EMPTY_FORM);
-    expect(!r.ok && r.errors.type).toBe("Choose Dev, Test or Prod.");
+    expect(!r.ok && r.errors.type).toBe("Choose Dev or Prod.");
     expect(!r.ok && Object.keys(r.errors).sort()).toEqual(["name", "reportPath", "tenantUrl", "type", "username"]);
   });
   it.each([
@@ -101,6 +101,39 @@ describe("a changed tenant address", () => {
 describe("environmentOptionLabel", () => {
   it("names the type in text", () => {
     expect(environmentOptionLabel({ name: "Client A", type: "prod" })).toBe("Client A (PROD)");
+  });
+});
+
+describe("sign-in methods and a report that does not exist yet", () => {
+  it("keeps Basic Auth and Basic Auth (legacy) apart, and both need a user name", () => {
+    for (const authMode of ["basic", "password"] as const) {
+      const r = checkForm({ ...good, authMode });
+      expect(r.ok && r.environment.authMode).toBe(authMode);
+      expect(checkForm({ ...good, authMode, username: "" }).ok).toBe(false);
+      expect(testBlocker({ ...good, authMode, password: "" }, null)).toBe("Enter the password first.");
+    }
+  });
+  it("needs a report path, except when the report is about to be created", () => {
+    const form = { ...good, reportPath: "" };
+    expect(checkForm(form)).toMatchObject({ ok: false, errors: { reportPath: expect.stringContaining("create the report") as string } });
+    expect(checkForm(form, undefined, true)).toMatchObject({ ok: true, environment: { reportPath: "" } });
+    expect(checkForm({ ...form, reportPath: "bad" }, undefined, true).ok).toBe(false);
+  });
+});
+
+describe("the messages under Test connection", () => {
+  it("says if the connection works", () => {
+    expect(testedMessage("HR", { ok: true, durationMs: 1234 })).toBe('The connection to "HR" works. The report answered in 1.2 s. The settings are saved.');
+    expect(testedMessage("HR", { ok: false, message: "Check the network." })).toBe('The connection to "HR" does not work. Check the network.');
+  });
+  it("says where the report is, and asks for Save only when the path is new", () => {
+    const reportPath = "/Custom/SQL Sight/R.xdo";
+    expect(createdMessage({ ok: true, reportPath, savedPath: "" })).toBe(`SQL Sight has created the report at ${reportPath}, and the connection works. The report path is updated. Select Save to keep it.`);
+    expect(createdMessage({ ok: true, reportPath, savedPath: reportPath })).not.toContain("Save");
+    expect(createdMessage({ ok: false, message: "No access." })).toBe("The report is not ready to use. No access.");
+  });
+  it("still takes an environment that an earlier version saved as Test", () => {
+    expect(checkForm({ ...good, type: "test" }).ok).toBe(true);
   });
 });
 

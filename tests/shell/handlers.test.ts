@@ -1296,6 +1296,29 @@ describe("Browser sign-in", () => {
   const ssoEnv = env({ authMode: "sso", username: "" });
   const run = { requestId: "r1", environmentId: "env-dev", tabId: "tab-1", sql: "SELECT 1 FROM dual", binds: {} };
 
+  it("creates the report only after signing in, never with the legacy sign-in, and returns its path", async () => {
+    const ask = { requestId: "p1", environmentId: "env-dev", place: "custom" as const };
+    const legacy = setup();
+    expect(await legacy.handlers.publishReport(ask)).toMatchObject({ ok: false, error: { kind: "invalid" } });
+    expect(legacy.requests).toEqual([]);
+
+    const events: string[] = [];
+    const s = setup({
+      environment: { ...ssoEnv, reportPath: "" },
+      diagnostics: (event, fields) => { events.push(`${event} ${JSON.stringify(fields)}`); },
+      ssoRespond: (r) => Promise.resolve({ status: 200, body: r.url.endsWith("/servlet/catalog") ? '<input id="_sTkn" value="SECRETTOKEN">' : ROWS }),
+    });
+    expect(await s.handlers.publishReport(ask)).toMatchObject({ ok: false, error: { kind: "auth" } });
+    expect(s.ssoRequests).toEqual([]);
+    const early = await s.handlers.runQuery(run);
+    expect(early.ok).toBe(false);
+    await s.handlers.signIn({ environmentId: "env-dev" });
+    expect(await s.handlers.runQuery(run)).toMatchObject({ ok: false, error: { message: expect.stringContaining("no report yet") as string } });
+    expect(await s.handlers.publishReport(ask)).toMatchObject({ ok: true, value: { reportPath: "/Custom/SQL Sight/SQLSight_Report_v1.xdo" } });
+    expect(events.join()).toContain("report.publish.end");
+    expect(events.join()).not.toMatch(/SECRETTOKEN|Custom\//);
+  });
+
   it("refuses to run before signing in, without sending anything", async () => {
     const s = setup({ environment: ssoEnv });
     const r = await s.handlers.runQuery(run);
