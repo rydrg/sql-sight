@@ -1,0 +1,201 @@
+{
+  "common": {
+    "covers": "What every group builds on: messages between the window and the shell, reading and writing files, the SELECT-only check, logs. Runs with every group.",
+    "unit": [
+      "tests/core/ipc/contracts.test.ts",
+      "tests/core/ipc/sender.test.ts",
+      "tests/shell/ipcRegistration.test.ts",
+      "tests/ui/client.test.ts",
+      "tests/core/window/pageRules.test.ts",
+      "tests/core/storage/jsonStore.test.ts",
+      "tests/core/storage/dataDir.test.ts",
+      "tests/core/storage/dataReadme.test.ts",
+      "tests/shell/nodeFileSystem.test.ts",
+      "tests/shell/cleanup.test.ts",
+      "tests/shell/handlers/storage.test.ts",
+      "tests/core/path/windowsPath.test.ts",
+      "tests/core/text.test.ts",
+      "tests/core/util/base64.test.ts",
+      "tests/core/sql/tokenizer.test.ts",
+      "tests/core/sql/validator.test.ts",
+      "tests/core/diagnostics/log.test.ts",
+      "tests/shell/diagnosticLog.test.ts",
+      "tests/scripts/testGroups.test.ts"
+    ],
+    "app": []
+  },
+  "editor": {
+    "covers": "The SQL editor: typing, suggestions, Format, Expand *, IN lists, Find, Replace and Mark.",
+    "unit": [
+      "tests/core/sql/completionContext.test.ts",
+      "tests/core/sql/expandStar.test.ts",
+      "tests/core/sql/format.test.ts",
+      "tests/core/sql/formatSelection.test.ts",
+      "tests/core/sql/inList.test.ts",
+      "tests/ui/suggest.test.ts",
+      "tests/ui/search.test.ts",
+      "tests/ui/editorSearch.test.ts",
+      "tests/ui/editorLook.test.ts",
+      "tests/ui/editorActions.test.ts",
+      "tests/ui/editorStats.test.ts"
+    ],
+    "app": [
+      "tests/app/editor.test.ts",
+      "tests/app/tabKey.test.ts"
+    ]
+  },
+  "query": {
+    "covers": "Running a query: bind values, row limit, timeout, the request to BI Publisher and its reply.",
+    "unit": [
+      "tests/core/binds/binds.test.ts",
+      "tests/core/sql/rowLimit.test.ts",
+      "tests/core/bip/client.test.ts",
+      "tests/core/bip/request.test.ts",
+      "tests/core/bip/reportAddress.test.ts",
+      "tests/core/bip/rowset.test.ts",
+      "tests/core/bip/soapResponse.test.ts",
+      "tests/core/bip/oracleError.test.ts",
+      "tests/shell/httpTransport.test.ts",
+      "tests/shell/handlers/query.test.ts",
+      "tests/ui/bindForm.test.ts",
+      "tests/ui/runState.test.ts",
+      "tests/ui/announce.test.ts"
+    ],
+    "app": [
+      "tests/app/query.test.ts",
+      "tests/app/queryKeys.test.ts"
+    ]
+  },
+  "connections": {
+    "covers": "Environments, sign-in, passwords, and creating the report. Also runs query.",
+    "includes": [
+      "query"
+    ],
+    "unit": [
+      "tests/core/environments/environment.test.ts",
+      "tests/core/sso/hosts.test.ts",
+      "tests/core/state/connection.test.ts",
+      "tests/core/bip/publish.test.ts",
+      "tests/core/bip/reportFiles.test.ts",
+      "tests/shell/credentialStore.test.ts",
+      "tests/shell/environmentStore.test.ts",
+      "tests/shell/environmentHandlers.test.ts",
+      "tests/shell/ssoSessions.test.ts",
+      "tests/shell/handlers/signIn.test.ts",
+      "tests/ui/environmentForm.test.ts",
+      "tests/ui/environmentLabels.test.ts"
+    ],
+    "app": [
+      "tests/app/sso.test.ts",
+      "tests/app/createReport.test.ts"
+    ]
+  },
+  "results": {
+    "covers": "The results grid, large results, copy, and export to CSV and XLSX.",
+    "unit": [
+      "tests/core/results/resultWork.test.ts",
+      "tests/core/export/csv.test.ts",
+      "tests/core/export/xlsx.test.ts",
+      "tests/core/export/fileName.test.ts",
+      "tests/shell/resultWorkerHost.test.ts",
+      "tests/shell/handlers/results.test.ts",
+      "tests/ui/grid.test.ts"
+    ],
+    "app": [
+      "tests/app/large.test.ts"
+    ]
+  },
+  "files": {
+    "covers": "Tabs, opening and saving files, folders, and files that other programs change.",
+    "unit": [
+      "tests/core/state/tab.test.ts",
+      "tests/core/workspace.test.ts",
+      "tests/shell/workspaceStore.test.ts",
+      "tests/shell/folderWatcher.test.ts",
+      "tests/shell/handlers/files.test.ts",
+      "tests/ui/documents.test.ts"
+    ],
+    "app": [
+      "tests/app/closeTab.test.ts"
+    ]
+  },
+  "recovery": {
+    "covers": "Text that must not be lost: autosave, the last session, and closing the app. Its app tests are slow, because each one starts the app again.",
+    "unit": [
+      "tests/shell/autosaveStore.test.ts",
+      "tests/shell/closeGuard.test.ts",
+      "tests/shell/handlers/session.test.ts",
+      "tests/ui/restore.test.ts"
+    ],
+    "app": [
+      "tests/app/exit.test.ts",
+      "tests/app/lostText.test.ts"
+    ]
+  },
+  "history": {
+    "covers": "The query history.",
+    "unit": [
+      "tests/core/history/history.test.ts",
+      "tests/shell/sqliteHistoryStore.test.ts",
+      "tests/shell/historySettingsStore.test.ts",
+      "tests/shell/handlers/history.test.ts",
+      "tests/ui/history.test.ts"
+    ],
+    "app": []
+  },
+  "metadata": {
+    "covers": "Table, view and column names.",
+    "unit": [
+      "tests/core/metadata/names.test.ts",
+      "tests/shell/metadataStore.test.ts",
+      "tests/shell/handlers/metadata.test.ts",
+      "tests/ui/metadata.test.ts"
+    ],
+    "app": []
+  },
+  "appearance": {
+    "covers": "Themes, contrast, interface size and the place of the window. Run it after a change to styles.css.",
+    "unit": [
+      "tests/core/themes/theme.test.ts",
+      "tests/core/themes/themeFile.test.ts",
+      "tests/shell/themeStore.test.ts",
+      "tests/ui/contrast.test.ts",
+      "tests/ui/themeCss.test.ts",
+      "tests/core/window/bounds.test.ts",
+      "tests/shell/windowStateStore.test.ts"
+    ],
+    "app": [
+      "tests/app/axe.test.ts",
+      "tests/app/interfaceSize.test.ts"
+    ]
+  },
+  "interface": {
+    "covers": "Menus, keys, dialogs, messages and Settings.",
+    "unit": [
+      "tests/shell/preferencesStore.test.ts",
+      "tests/shell/handlers/settings.test.ts",
+      "tests/ui/accessKeys.test.ts",
+      "tests/ui/listKeys.test.ts",
+      "tests/ui/regions.test.ts",
+      "tests/ui/notices.test.ts",
+      "tests/ui/toasts.test.ts"
+    ],
+    "app": [
+      "tests/app/keyboard.test.ts",
+      "tests/app/settings.test.ts"
+    ]
+  },
+  "help": {
+    "covers": "Ask AI, the update check, the guides and the license notices.",
+    "unit": [
+      "tests/core/assistant/assistant.test.ts",
+      "tests/shell/assistantStore.test.ts",
+      "tests/ui/assistant.test.ts",
+      "tests/core/updates.test.ts",
+      "tests/core/guides.test.ts",
+      "tests/shell/handlers/help.test.ts",
+      "tests/scripts/notices.test.ts"
+    ],
+    "app": []
+  }
+}

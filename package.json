@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests eslint.config.js vitest.config.ts",
     "test": "vitest run",
+    "test:group": "node scripts/test-group.mjs",
     "test:app": "npm run build && install-electron && vitest run --config tests/app/vitest.config.ts",
     "build:shell": "node scripts/build-shell.mjs",
     "build:ui": "node scripts/build-ui.mjs",

@@ -176,6 +176,17 @@ The row limit must not be added with a subquery around the user's SQL. That appr
 
 The history uses the SQLite that is built into Node.
 
+## Tests
+
+| Command | What runs |
+|---|---|
+| `npm test` | All unit tests |
+| `npm run test:app` | All tests of the running app. Windows only; app windows open. |
+| `npm run test:group` | Nothing: it lists the groups |
+| `npm run test:group -- editor` | The tests of one or more groups, and always `common`. Add `--unit` to leave out the app tests. |
+
+`tests/groups.json` puts each test file in one group, and a unit test fails when a file is missing from it. `connections` also runs `query`. `common` tests the code that all groups use, so after a change to that code, run everything. Also run everything before a merge or a release: a change in one area can break another.
+
 ## Release
 
 1. Set the version in `package.json` and `package-lock.json`, and update `CHANGELOG.md`.

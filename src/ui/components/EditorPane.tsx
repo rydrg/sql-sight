@@ -8,8 +8,8 @@ import { createEditorSearch, MarkStore } from "../editorSearch";
 import type { EditorSearch } from "../editorSearch";
 import { publishEditorStats } from "../logic/editorStats";
 import type { MonacoThemeName } from "../../core/themes/theme";
-import { EDITOR_FONTS, TAB_KEYS } from "../../core/preferences/preferences";
-import type { Preferences } from "../../core/preferences/preferences";
+import { lookOptions, tabOptions } from "../logic/editorLook";
+import type { EditorLook } from "../logic/editorLook";
 
 declare global {
   interface Window {
@@ -45,8 +45,7 @@ interface Props {
   readonly docs: readonly { readonly id: string; readonly text: string; readonly revision: number; readonly view: { readonly line: number; readonly column: number; readonly scrollTop: number } | null }[];
   readonly activeId: string;
   readonly theme: MonacoThemeName;
-  /** How the editor looks: font, text size, word wrap, line numbers and indent guides. */
-  readonly look: Pick<Preferences, "editorFont" | "editorFontSize" | "tabKey" | "wordWrap" | "lineNumbers" | "indentGuides" | "showWhitespace">;
+  readonly look: EditorLook;
   readonly onEdit: (id: string, text: string) => void;
   /** Where the cursor and scroll are in the shown tab (reported a moment after they stop moving). */
   readonly onView: (id: string, view: { readonly line: number; readonly column: number; readonly scrollTop: number }) => void;
@@ -77,24 +76,6 @@ export interface EditorApi {
   selection(): { readonly start: number; readonly end: number } | null;
   /** Replace the text between two offsets. One undo step. */
   replaceRange(start: number, end: number, text: string): void;
-}
-
-/** What Tab types, for one text. Monaco keeps this with each text and not with the editor. */
-function tabOptions(look: Props["look"]): monaco.editor.ITextModelUpdateOptions {
-  const key = TAB_KEYS.find((t) => t.id === look.tabKey) ?? TAB_KEYS[1];
-  return { tabSize: key.width, indentSize: key.width, insertSpaces: key.spaces !== null };
-}
-
-/** Monaco's option values for the saved look. */
-function lookOptions(look: Props["look"]): monaco.editor.IEditorOptions {
-  return {
-    fontSize: look.editorFontSize,
-    fontFamily: EDITOR_FONTS.find((f) => f.id === look.editorFont)?.css ?? "Consolas, monospace",
-    wordWrap: look.wordWrap ? "on" : "off",
-    lineNumbers: look.lineNumbers ? "on" : "off",
-    guides: { indentation: look.indentGuides },
-    renderWhitespace: look.showWhitespace ? "all" : "none",
-  };
 }
 
 /**

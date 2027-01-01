@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isAfterSignIn, judgeSignInUrl, tenantHost, sameServer } from "../../../src/core/sso/hosts";
+import { isAfterSignIn, judgeSignInUrl, queryRedirect, tenantHost, sameServer } from "../../../src/core/sso/hosts";
 
 describe("tenantHost", () => {
   it("is the lower-case host of an https address", () => {
@@ -57,5 +57,25 @@ describe("a page after signing in", () => {
     ["", false],
   ])("%s: %s", (url, wanted) => {
     expect(isAfterSignIn(url, "tenant.example.com")).toBe(wanted);
+  });
+});
+
+describe("queryRedirect", () => {
+  const URL_OF_QUERY = "https://tenant.example.com/xmlpserver/services/rest/v1/reports/x/run";
+  const answer = { method: "POST", url: URL_OF_QUERY, statusCode: 302, responseHeaders: { Location: ["https://login.example.com/oauth2"] } };
+  it("is where the redirect of a query points, with any case of the header name", () => {
+    expect(queryRedirect(answer)).toBe("https://login.example.com/oauth2");
+    expect(queryRedirect({ ...answer, responseHeaders: { location: ["/xmlpserver/login.jsp"] } })).toBe("https://tenant.example.com/xmlpserver/login.jsp");
+  });
+  it.each([
+    ["a page of the sign-in window", { method: "GET" }],
+    ["an address outside BI Publisher", { url: "https://login.example.com/oauth2/token" }],
+    ["an answer that is no redirect", { statusCode: 200 }],
+    ["an error", { statusCode: 400 }],
+    ["a redirect with no address", { responseHeaders: {} }],
+    ["an answer with no headers", { responseHeaders: undefined }],
+    ["an address that cannot be read", { responseHeaders: { Location: ["https://"] } }],
+  ])("is null for %s", (_name, over) => {
+    expect(queryRedirect({ ...answer, ...over })).toBeNull();
   });
 });

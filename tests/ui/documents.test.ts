@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { documentsReducer, initialDocuments, needsCloseConfirm, safeToClose } from "../../src/ui/logic/documents";
+import type { TabStatus } from "../../src/core/state/tab";
+import { beforeSave, documentsReducer, initialDocuments, needsCloseConfirm, safeToClose } from "../../src/ui/logic/documents";
 import type { DocumentsAction, DocumentsState } from "../../src/ui/logic/documents";
 
 const apply = (state: DocumentsState, ...actions: DocumentsAction[]): DocumentsState => actions.reduce(documentsReducer, state);
@@ -400,5 +401,26 @@ describe("autosaveStatus", () => {
     expect(autosaveStatus(docs, "a", progress([["a", "new"], ["b", "fine"]]))).toBe("saved");
     expect(autosaveStatus([doc("a", "new", false), doc("b", "fine")], "b", failed)).toBe("saved");
     expect(autosaveStatus([doc("b", "fine")], "b", failed)).toBe("saved");
+  });
+});
+
+describe("before a save", () => {
+  const save = { asNew: false, overwrite: false };
+  const doc = (status: TabStatus, filePath: string | null = "C:\\q\\a.sql") => ({ filePath, tab: { status, hasFile: filePath !== null, hasUnsavedEdits: true } });
+  it("writes a file that nobody else changed, and an Untitled tab", () => {
+    expect(beforeSave(doc("dirty"), save)).toBe("write");
+    expect(beforeSave(doc("clean"), save)).toBe("write");
+    expect(beforeSave(doc("dirty", null), save)).toBe("write");
+  });
+  it.each<TabStatus>(["external_modified", "external_deleted"])("asks first when the file is %s, and writes after a yes", (status) => {
+    expect(beforeSave(doc(status), save)).toBe("ask");
+    expect(beforeSave(doc(status), { ...save, overwrite: true })).toBe("write");
+  });
+  it("never replaces a file that could not be read, also after a yes", () => {
+    expect(beforeSave(doc("unreadable"), save)).toBe("refuse");
+    expect(beforeSave(doc("unreadable"), { ...save, overwrite: true })).toBe("refuse");
+  });
+  it.each<TabStatus>(["external_modified", "external_deleted", "unreadable"])("lets Save As write a new file when the old one is %s", (status) => {
+    expect(beforeSave(doc(status), { ...save, asNew: true })).toBe("write");
   });
 });

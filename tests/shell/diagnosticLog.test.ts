@@ -6,7 +6,7 @@ import { createDiagnosticLog, LOG_HEADER } from "../../src/shell/diagnosticLog";
 
 let dir = "";
 afterEach(async () => {
-  if (dir !== "") await rm(dir, { recursive: true, force: true });
+  if (dir !== "") await rm(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 50 });
   dir = "";
 });
 const makeDir = async (): Promise<string> => {

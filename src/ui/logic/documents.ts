@@ -72,6 +72,17 @@ export function initialDocuments(id: string): DocumentsState {
   return { docs: [untitled(id, 1, null)], activeId: id, nextUntitled: 2 };
 }
 
+/**
+ * What a save must do first. "refuse": nobody has seen the text of this file, so it is not replaced.
+ * "ask": the file changed or is gone, so the person must agree first.
+ */
+export function beforeSave(doc: Pick<Doc, "filePath" | "tab">, options: { readonly asNew: boolean; readonly overwrite: boolean }): "write" | "ask" | "refuse" {
+  if (options.asNew) return "write";
+  if (doc.tab.status === "unreadable") return "refuse";
+  const flagged = doc.tab.status === "external_modified" || doc.tab.status === "external_deleted";
+  return doc.filePath !== null && flagged && !options.overwrite ? "ask" : "write";
+}
+
 /** True when closing the tab would lose text the person typed. */
 export function needsCloseConfirm(doc: Doc): boolean {
   return doc.tab.hasUnsavedEdits && doc.text.trim() !== "";

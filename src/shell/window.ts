@@ -9,25 +9,8 @@ import { pathToFileURL } from "node:url";
 import { BrowserWindow, Menu, net, protocol, session } from "electron";
 import { DEFAULT_WINDOW, MIN_WINDOW } from "../core/window/bounds";
 import type { Rectangle } from "../core/window/bounds";
+import { APP_PAGE_URL, APP_SCHEME, CONTENT_SECURITY_POLICY, isPermissionAllowed } from "../core/window/pageRules";
 import { joinWithin, normalizeWindowsPath } from "../core/path/windowsPath";
-
-export const APP_SCHEME = "app";
-export const APP_PAGE_URL = `${APP_SCHEME}://local/index.html`;
-
-/** No remote scripts and no eval. Monaco needs inline styles, blob workers and data: fonts. */
-export const CONTENT_SECURITY_POLICY = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self' 'unsafe-inline'",
-  "worker-src 'self' blob:",
-  "font-src 'self' data:",
-  "img-src 'self' data:",
-  "connect-src 'self'",
-  "object-src 'none'",
-  "base-uri 'none'",
-  "frame-src 'none'",
-  "form-action 'none'",
-].join("; ");
 
 /** Call before the app is ready: the custom scheme must be declared first. */
 export function declareAppScheme(): void {
@@ -51,22 +34,11 @@ export function serveUi(uiRoot: string): void {
     headers.set("X-Content-Type-Options", "nosniff");
     return new Response(response.body, { status: response.status, headers });
   });
-  // Deny every permission request (camera, notifications, clipboard-read and so on) except one:
-  // copying text to the clipboard, which the results grid uses and which needs a click or key press to work.
-  // Compare scheme and host, because the origin of a custom scheme is not reliably reported as text.
-  const allowed = (permission: string, requester: string): boolean => {
-    if (permission !== "clipboard-sanitized-write") return false;
-    try {
-      const url = new URL(requester);
-      return url.protocol === `${APP_SCHEME}:` && url.hostname === "local";
-    } catch {
-      return false;
-    }
-  };
+  // Camera, notifications, clipboard-read and so on are all refused.
   session.defaultSession.setPermissionRequestHandler((_contents, permission, callback, details) => {
-    callback(allowed(permission, details.requestingUrl));
+    callback(isPermissionAllowed(permission, details.requestingUrl));
   });
-  session.defaultSession.setPermissionCheckHandler((_contents, permission, requestingOrigin) => allowed(permission, requestingOrigin));
+  session.defaultSession.setPermissionCheckHandler((_contents, permission, requestingOrigin) => isPermissionAllowed(permission, requestingOrigin));
 }
 
 /** Must match --topbar and the title bar height in styles.css, so the window buttons blend in. */

@@ -69,6 +69,21 @@ export function reduceRun(state: RunState, event: RunEvent): RunState {
   }
 }
 
+/** The run of each tab, by the ID of the tab. */
+export type Runs = Readonly<Record<string, RunState>>;
+export type RunsAction = { readonly dropped: readonly string[] } | { readonly docId: string; readonly event: RunEvent } | { readonly docId: string; readonly drop: true };
+
+export function reduceRuns(runs: Runs, action: RunsAction): Runs {
+  if ("dropped" in action) {
+    return Object.fromEntries(Object.entries(runs).map(([id, run]) => [id, reduceRun(run, { type: "dropped", resultIds: action.dropped })]));
+  }
+  if ("drop" in action) {
+    return Object.fromEntries(Object.entries(runs).filter(([id]) => id !== action.docId));
+  }
+  const next = reduceRun(runs[action.docId] ?? IDLE, action.event);
+  return next === runs[action.docId] ? runs : { ...runs, [action.docId]: next };
+}
+
 /** Seconds a run has been going, for the "Running for 12 s" text. */
 export function elapsedSeconds(state: RunState, nowMs: number): number {
   return state.status === "running" ? Math.max(0, Math.floor((nowMs - state.startedAtMs) / 1000)) : 0;

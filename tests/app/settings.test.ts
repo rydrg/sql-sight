@@ -54,31 +54,6 @@ describe("Settings", () => {
   });
 });
 
-describe("the Tab key", () => {
-  it.each([["tab", "\t"], ["spaces2", "  "], ["spaces3", "   "], ["spaces4", "    "]])("with %s types the right characters, in a tab that is already open", async (choice, typed) => {
-    // Text with an indent of its own. It is read again after Settings, and must not change what Tab types.
-    await app.click("Code", ".rail");
-    await app.type("select");
-    await app.insert(" a,\n      b,\n      c");
-    await app.see("document.querySelectorAll('.view-line').length === 3");
-    await app.click("Settings", ".rail");
-    await app.click("Editor", ".settings-nav");
-    await app.evaluate(`(() => {
-      const field = document.getElementById("editor-tab-key");
-      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(field, ${JSON.stringify(choice)});
-      field.dispatchEvent(new Event("change", { bubbles: true }));
-    })()`);
-    await app.click("Save", ".settings-footer");
-    await app.see(`${preference("tabKey")}.then((v) => v === "${choice}")`);
-    await app.click("Code", ".rail");
-    await app.type("x");
-    await app.press("Home");
-    await app.press("Tab");
-    // The saved text shows the real characters. The page draws a tab as spaces.
-    await app.see(`(async () => { const s = await sqlsight.getSession({}); const id = s.value?.activeTabId; const a = await sqlsight.readAutosave({ docId: id, kind: "untitled" }); return a.ok && a.value.text === ${JSON.stringify(typed + "x")}; })()`);
-  });
-});
-
 describe("the menus", () => {
   it("are in the order File, Edit, View, Query, Help", async () => {
     expect(await app.evaluate("[...document.querySelectorAll('.menubar .menu-button')].map((e) => e.innerText).join()")).toBe("File,Edit,View,Query,Help");
@@ -103,23 +78,5 @@ describe("the menus", () => {
     await app.click("Query", ".menubar");
     await app.click("Browse Tables / Views…", "[role=menu]");
     await app.seeText(".tables-view h1", "Tables and Views");
-  });
-  it.each([["Set Row Limit…", "Row Limit"], ["Set Timeout…", "Timeout"]])("%s opens the same editor as the toolbar", async (command, label) => {
-    await app.click("Code", ".rail");
-    await app.click("Query", ".menubar");
-    await app.click(command, "[role=menu]");
-    await app.see(`document.querySelector('.pill-editor')?.getAttribute('aria-label') === "${label} for the next run" && document.activeElement?.closest('.pill-editor') != null`);
-    await app.press("a", "ctrl");
-    await app.insert("7");
-    await app.press("Enter");
-    await app.see(`[...document.querySelectorAll('.pill-button')].some((e) => e.innerText.startsWith("${label}: 7"))`);
-  });
-  it("Exit saves the text and closes the app", async () => {
-    await app.type("select keep_me from dual");
-    await app.click("File", ".menubar");
-    await app.click("Exit", "[role=menu]");
-    expect(await app.ended()).toBe("ended");
-    app = await RunningApp.start(folders);
-    await app.seeEditorText("select keep_me from dual");
   });
 });

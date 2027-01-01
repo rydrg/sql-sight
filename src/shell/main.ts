@@ -29,6 +29,7 @@ import { createDiagnosticLog } from "./diagnosticLog";
 import { createHttpTransport } from "./httpTransport";
 import { createResultWork, transferOf } from "./resultWorkerHost";
 import { placeWindow } from "../core/window/bounds";
+import { APP_PAGE_URL } from "../core/window/pageRules";
 import { createWindowStateStore } from "./windowStateStore";
 import { registerIpc } from "./ipcRegistration";
 import { createNodeExportWriter, createNodeFileSystem } from "./nodeFileSystem";
@@ -43,7 +44,7 @@ import { clearSignInSession, createSignInOpener, watchRedirects } from "./ssoWin
 import { createMetadataStore } from "./metadataStore";
 import { openSqliteHistoryStore } from "./sqliteHistoryStore";
 import { createWorkspaceStore } from "./workspaceStore";
-import { APP_PAGE_URL, applyInterfaceSize, createMainWindow, declareAppScheme, serveUi } from "./window";
+import { applyInterfaceSize, createMainWindow, declareAppScheme, serveUi } from "./window";
 
 declareAppScheme();
 

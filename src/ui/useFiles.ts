@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import type { Dispatch } from "react";
 import { useClient } from "./clientContext";
-import { baseName } from "./logic/documents";
+import { baseName, beforeSave } from "./logic/documents";
 import type { DocumentsAction, DocumentsState } from "./logic/documents";
 
 interface Options {
@@ -81,14 +81,13 @@ export function useFiles({ documents, dispatch, notify, onProblem, onFilesChange
     async (docId: string, options: { readonly asNew: boolean; readonly overwrite: boolean }): Promise<string | null> => {
       const doc = latest.current.docs.find((d) => d.id === docId);
       if (doc === undefined) return null;
-      // Nobody has seen the text of this file, so it is not replaced.
-      if (!options.asNew && doc.tab.status === "unreadable") {
+      const first = beforeSave(doc, options);
+      if (first === "refuse") {
         onProblem(`${doc.title} was not saved, because SQL Sight could not read the file. Use Try again above the editor, or use Save as.`);
         return null;
       }
-      const flagged = doc.tab.status === "external_modified" || doc.tab.status === "external_deleted";
-      // A normal Save on a flagged tab asks first; the shell would refuse it anyway.
-      if (!options.asNew && doc.filePath !== null && flagged && !options.overwrite) {
+      // The shell would refuse this save anyway.
+      if (first === "ask") {
         return (await askOverwrite(docId)) ? write(docId, { asNew: false, overwrite: true }) : null;
       }
       const savedText = doc.text;

@@ -2,27 +2,13 @@ import { useCallback, useEffect, useReducer, useRef } from "react";
 import type { BindValue } from "../core/binds/binds";
 import { unpackResult } from "../core/results/resultWork";
 import { useClient } from "./clientContext";
-import { IDLE, reduceRun } from "./logic/runState";
-import type { RunEnvironment, RunEvent, RunState } from "./logic/runState";
+import { reduceRuns } from "./logic/runState";
+import type { RunEnvironment, Runs } from "./logic/runState";
 
 /** A row limit and timeout for one run. */
 export interface RunLimits {
   readonly rowLimit?: number;
   readonly timeoutSeconds?: number;
-}
-
-type Runs = Readonly<Record<string, RunState>>;
-type RunsAction = { readonly dropped: readonly string[] } | { readonly docId: string; readonly event: RunEvent } | { readonly docId: string; readonly drop: true };
-
-function reduceRuns(runs: Runs, action: RunsAction): Runs {
-  if ("dropped" in action) {
-    return Object.fromEntries(Object.entries(runs).map(([id, run]) => [id, reduceRun(run, { type: "dropped", resultIds: action.dropped })]));
-  }
-  if ("drop" in action) {
-    return Object.fromEntries(Object.entries(runs).filter(([id]) => id !== action.docId));
-  }
-  const next = reduceRun(runs[action.docId] ?? IDLE, action.event);
-  return next === runs[action.docId] ? runs : { ...runs, [action.docId]: next };
 }
 
 export interface Runner {

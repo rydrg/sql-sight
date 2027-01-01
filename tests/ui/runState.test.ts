@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { QueryResult } from "../../src/core/bip/rowset";
-import { elapsedSeconds, IDLE, reduceRun, shownResult, summarizeResult } from "../../src/ui/logic/runState";
-import type { RunState } from "../../src/ui/logic/runState";
+import { elapsedSeconds, IDLE, reduceRun, reduceRuns, shownResult, summarizeResult } from "../../src/ui/logic/runState";
+import type { Runs, RunState } from "../../src/ui/logic/runState";
 
 const result: QueryResult = { columns: ["A"], rows: [["1"], ["2"]], truncated: false };
 const environment = { id: "env-1", name: "Production", type: "prod" as const };
@@ -69,5 +69,30 @@ describe("summarizeResult", () => {
     expect(summarizeResult(result, 1800)).toBe("2 rows in 1.8 s");
     expect(summarizeResult({ columns: ["A"], rows: [["1"]], truncated: false }, 50)).toBe("1 row in 0.1 s");
     expect(summarizeResult({ columns: [], rows: [], truncated: false }, 0)).toBe("0 rows in 0.0 s");
+  });
+});
+
+describe("the runs of all tabs", () => {
+  const start = (docId: string, requestId: string) => ({ docId, event: { type: "start" as const, requestId, environment, nowMs: 1000 } });
+  const succeed = (docId: string, requestId: string, resultId: string) => ({ docId, event: { type: "succeed" as const, requestId, resultId, result, durationMs: 1 } });
+  const two = [start("a", "r1"), start("b", "r2"), succeed("a", "r1", "res1"), succeed("b", "r2", "res2")].reduce<Runs>(reduceRuns, {});
+
+  it("changes only the tab that the event is for", () => {
+    const next = reduceRuns(two, start("a", "r3"));
+    expect(next["a"]?.status).toBe("running");
+    expect(next["b"]).toBe(two["b"]);
+  });
+  it("forgets a closed tab, and a late answer for it brings no rows back", () => {
+    const closed = reduceRuns(reduceRuns(two, start("a", "r3")), { docId: "a", drop: true });
+    expect(Object.keys(closed)).toEqual(["b"]);
+    expect(reduceRuns(closed, succeed("a", "r3", "res3"))["a"]?.status).not.toBe("done");
+  });
+  it("marks the results that the shell gave up, and keeps the others exportable", () => {
+    const next = reduceRuns(two, { dropped: ["res1"] });
+    expect(next["a"]).toMatchObject({ status: "done", exportable: false, result });
+    expect(next["b"]).toMatchObject({ exportable: true });
+  });
+  it("gives the same object when nothing changed, so the page is not drawn again", () => {
+    expect(reduceRuns(two, succeed("a", "old", "x"))).toBe(two);
   });
 });

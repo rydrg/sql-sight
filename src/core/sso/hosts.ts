@@ -37,6 +37,21 @@ export function isAfterSignIn(rawUrl: string, tenant: string): boolean {
   }
 }
 
+/** One answer of the tenant, before the redirect in it is followed. */
+export interface Answer {
+  readonly method: string;
+  readonly url: string;
+  readonly statusCode: number;
+  readonly responseHeaders?: Readonly<Record<string, readonly string[]>> | undefined;
+}
+
+/** Where the redirect of a query points, or null. Pages of the sign-in window do not count: their addresses can carry codes. */
+export function queryRedirect({ method, url, statusCode, responseHeaders }: Answer): string | null {
+  if (method !== "POST" || statusCode < 300 || statusCode >= 400 || !new URL(url).pathname.startsWith("/xmlpserver/")) return null;
+  const location = Object.entries(responseHeaders ?? {}).find(([name]) => name.toLowerCase() === "location")?.[1][0];
+  return location !== undefined && URL.canParse(location, url) ? new URL(location, url).href : null;
+}
+
 export interface Verdict {
   readonly allowed: boolean;
   /** The host that was refused, for the message to the person. Null when allowed or unreadable. */

@@ -132,7 +132,7 @@ describe("sqlite history store: tabs", () => {
       expect(s.list({ tabId: "tab-a", limit: 10, offset: 0 })).toHaveLength(1);
       s.close();
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      await rm(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 50 });
     }
   });
 });
@@ -143,7 +143,7 @@ describe("deleted history", () => {
     folder = await mkdtemp(join(tmpdir(), "sqlsight-erase-"));
   });
   afterEach(async () => {
-    await rm(folder, { recursive: true, force: true });
+    await rm(folder, { recursive: true, force: true, maxRetries: 8, retryDelay: 50 });
   });
   /** Everything in the database files, also the parts that SQLite no longer uses. */
   const bytes = async (): Promise<string> => (await Promise.all((await readdir(folder)).map((name) => readFile(join(folder, name), "latin1")))).join("");

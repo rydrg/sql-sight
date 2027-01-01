@@ -119,7 +119,7 @@ describe("the interface at 200%", () => {
     await app.click("Update Names", ".subtabs");
     expect(await outOfReach()).toEqual([]);
   });
-  it.each([110, 125, 150, 175])("keeps all in reach at %i%% too", async (size) => {
+  it.each([110, 125, 150, 175])("keeps all in reach at %i percent too", async (size) => {
     await setSize(String(size));
     await app.see(`Math.abs(innerWidth - ${String(Math.round(128_000 / size))}) <= 1`);
     expect(await outOfReach()).toEqual([]);

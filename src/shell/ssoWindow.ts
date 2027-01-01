@@ -9,7 +9,7 @@ import { BrowserWindow, session } from "electron";
 import { buildEndpointUrl } from "../core/bip/request";
 import { addressShape, NO_DIAGNOSTICS } from "../core/diagnostics/log";
 import type { DiagnosticSink } from "../core/diagnostics/log";
-import { isAfterSignIn, judgeSignInUrl, tenantHost } from "../core/sso/hosts";
+import { isAfterSignIn, judgeSignInUrl, queryRedirect, tenantHost } from "../core/sso/hosts";
 import type { SignInOutcome, SignInTarget } from "./ssoSessions";
 
 /** The BI Publisher home page: it asks for a login, and the person lands on it again after signing in. */
@@ -28,10 +28,8 @@ export function watchRedirects(partition: string): (url: string) => string | und
   const targets = new Map<string, string>();
   // Not onBeforeRedirect: that can come after the request has already failed. The request waits for this one.
   session.fromPartition(partition).webRequest.onHeadersReceived((details, proceed) => {
-    if (details.method === "POST" && details.statusCode >= 300 && details.statusCode < 400 && new URL(details.url).pathname.startsWith("/xmlpserver/")) {
-      const location = Object.entries(details.responseHeaders ?? {}).find(([name]) => name.toLowerCase() === "location")?.[1][0];
-      if (location !== undefined && URL.canParse(location, details.url)) targets.set(details.url, new URL(location, details.url).href);
-    }
+    const target = queryRedirect(details);
+    if (target !== null) targets.set(details.url, target);
     proceed({});
   });
   return (url) => {
