@@ -33,6 +33,8 @@ import { TopBar } from "./components/TopBar";
 import { Workspace } from "./components/Workspace";
 import { formatSql } from "../core/sql/format";
 import { formatSelection } from "../core/sql/formatSelection";
+import { pickStatement } from "../core/sql/statements";
+import type { RunQuery } from "../core/sql/statements";
 import { buildInList } from "../core/sql/inList";
 import { buildStarReplacement, planStarExpansion } from "../core/sql/expandStar";
 import { FONT_SIZE_RANGE, PANEL_WIDTH_RANGE } from "../core/preferences/preferences";
@@ -47,7 +49,7 @@ import { useEnvironments } from "./useEnvironments";
 import { useMetadata } from "./useMetadata";
 import { buildSuggestions } from "./logic/suggest";
 import { selectStatement } from "./logic/metadata";
-import { openedMessage, schemaTables, withTimeout } from "./logic/assistant";
+import { askAbout, openedMessage, schemaTables, withTimeout } from "./logic/assistant";
 import { providerById } from "../core/assistant/assistant";
 import { useClient } from "./clientContext";
 import type { EnvironmentSummary } from "../core/ipc/contracts";
@@ -168,7 +170,7 @@ export function App() {
     if (searchOpened > 0) setSearchMessage((m) => ({ text: said, at: m.at + 1 }));
     else if (said !== "") notify(said);
   };
-  const [bindPromptFor, setBindPromptFor] = useState<string | null>(null);
+  const [bindPromptFor, setBindPromptFor] = useState<{ readonly id: string; readonly query: RunQuery } | null>(null);
   const [confirmCloseFor, setConfirmCloseFor] = useState<string | null>(null);
   const [confirmCloseAll, setConfirmCloseAll] = useState(false);
   // Each tab's filter and sort. A view belongs to one result: a new result starts fresh.
@@ -190,27 +192,27 @@ export function App() {
    * Run a query. With browser sign-in, ask to sign in when that is necessary, and only then. After signing in
    * the query runs once: if it is refused again, the message says so, and no second window opens.
    */
-  const runOn = async (tabId: string, environment: EnvironmentSummary, sql: string, binds: Parameters<typeof runner.run>[3]): Promise<void> => {
+  const runOn = async (tabId: string, environment: EnvironmentSummary, query: RunQuery, binds: Parameters<typeof runner.run>[3]): Promise<void> => {
     const limits = limitOverrides[tabId];
     const ask = (ended: boolean): void => {
-      setSignInQuestion({ environment, ended, run: () => { void runWithLimits(tabId, environment, sql, binds, limits); } });
+      setSignInQuestion({ environment, ended, run: () => { void runWithLimits(tabId, environment, query, binds, limits); } });
     };
     const state = signIn.stateOf(environment.id);
     if (environment.authMode === "sso" && (state === null || state === "expired")) {
       ask(state === "expired");
       return;
     }
-    const failure = await runWithLimits(tabId, environment, sql, binds, limits);
+    const failure = await runWithLimits(tabId, environment, query, binds, limits);
     if (environment.authMode === "sso" && failure === "auth") ask(true);
   };
   /** Start a run with the limits set from the pills (if any), then forget those limits: they are for one run. */
-  const runWithLimits = async (tabId: string, environment: RunEnvironment, sql: string, binds: Parameters<typeof runner.run>[3], limits: RunLimits | undefined): Promise<string | null> => {
+  const runWithLimits = async (tabId: string, environment: RunEnvironment, query: RunQuery, binds: Parameters<typeof runner.run>[3], limits: RunLimits | undefined): Promise<string | null> => {
     const without = (current: Readonly<Record<string, RunLimits>>): Record<string, RunLimits> => Object.fromEntries(Object.entries(current).filter(([id]) => id !== tabId));
     if (limits !== undefined) {
       setLimitOverrides(without);
       setLimitsInUse((current) => ({ ...current, [tabId]: limits }));
     }
-    const failure = await runner.run(tabId, environment, sql, binds, limits);
+    const failure = await runner.run(tabId, environment, query, binds, limits);
     if (limits !== undefined) setLimitsInUse(without);
     return failure;
   };
@@ -226,11 +228,12 @@ export function App() {
     });
   };
 
-  /** Run the active tab. Asks for bind values first when the query has named binds. */
+  /** Run the selected text, or the statement at the cursor. Asks for bind values first when it has named binds. */
   const startRun = (): void => {
     if (active === undefined || activeEnvironment === null || active.text.trim() === "" || running) return;
-    if (extractBindNames(active.text).length > 0) setBindPromptFor(active.id);
-    else void runOn(active.id, activeEnvironment, active.text, {});
+    const query = pickStatement(active.text, editorApi.current?.selection() ?? null);
+    if (extractBindNames(query.sql).length > 0) setBindPromptFor({ id: active.id, query });
+    else void runOn(active.id, activeEnvironment, query, {});
   };
   // The editor's F5 key is registered once, so it calls whatever the latest render defined.
   const startRunRef = useRef(startRun);
@@ -404,12 +407,13 @@ export function App() {
   /** Gather the query, the last error and column names, and show the question made from them. Nothing leaves the app yet. */
   const askAi = async (): Promise<void> => {
     if (active === undefined) return;
-    const names = schemaTables(active.text, metadata.tables);
+    const about = askAbout(active.text, editorApi.current?.selection() ?? null, activeRun);
+    const names = schemaTables(about.sql, metadata.tables);
     // Column names come from the saved names; a slow lookup is skipped rather than waited for.
     const schema = await Promise.all(
       names.map(async (table) => ({ table, columns: [...(await withTimeout(metadata.columnsOf(table), 4000, [] as readonly string[]))] })),
     );
-    const built = await client.buildQuestion({ sql: active.text, error: activeRun.status === "failed" ? activeRun.message : null, schema });
+    const built = await client.buildQuestion({ ...about, schema });
     if (built.ok) setQuestion(built.value.question);
     else toast("error", built.error.message);
   };
@@ -571,7 +575,7 @@ export function App() {
     environmentType: environmentOf(doc.environmentId)?.type ?? null,
     running: runner.runs[doc.id]?.status === "running",
   }));
-  const bindDoc = documents.docs.find((d) => d.id === bindPromptFor);
+  const bindDoc = documents.docs.find((d) => d.id === bindPromptFor?.id);
   const closeDoc = documents.docs.find((d) => d.id === confirmCloseFor);
 
   /** Open SELECT * from a table in a new tab of the environment being browsed, and run it. */
@@ -586,7 +590,7 @@ export function App() {
     dispatch({ type: "new", id, environmentId: environment.id });
     dispatch({ type: "edit", id, text: sql });
     setView("code");
-    void runner.run(id, environment, sql, {});
+    void runner.run(id, environment, { sql, label: null }, {});
   };
 
   const askProvider = providerById(assistant.settings.providerId);
@@ -893,7 +897,7 @@ export function App() {
                   dispatch({ type: "edit", id, text: sql });
                 }}
                 run={activeRun}
-                ownFetch={running && !applyRowLimit(active.text, prefs.preferences.rowLimit).limited}
+                ownFetch={activeRun.status === "running" && !applyRowLimit(activeRun.query.sql, prefs.preferences.rowLimit).limited}
                 resultsHeight={prefs.preferences.resultsHeight}
                 onResultsHeight={(height) => { setPref({ resultsHeight: height }); }}
                 rowLimit={limitsInUse[active.id]?.rowLimit ?? prefs.preferences.rowLimit}
@@ -989,20 +993,21 @@ export function App() {
           onConfirm={files.confirmOverwrite}
         />
       ) : null}
-      {bindDoc !== undefined && environmentOf(bindDoc.environmentId) !== null ? (
+      {bindPromptFor !== null && bindDoc !== undefined && environmentOf(bindDoc.environmentId) !== null ? (
         <BindDialog
           // A fresh form each time the prompt opens.
           key={bindDoc.id}
-          sql={bindDoc.text}
-          initial={syncFields(bindDoc.text, bindDoc.binds)}
+          sql={bindPromptFor.query.sql}
+          initial={syncFields(bindPromptFor.query.sql, bindDoc.binds)}
           onCancel={() => {
             setBindPromptFor(null);
           }}
           onRun={(binds, fields) => {
             const env = environmentOf(bindDoc.environmentId);
             setBindPromptFor(null);
-            dispatch({ type: "setBinds", id: bindDoc.id, binds: fields });
-            if (env !== null) void runOn(bindDoc.id, env, bindDoc.text, binds);
+            // The values of the other statements in the tab are kept too.
+            dispatch({ type: "setBinds", id: bindDoc.id, binds: syncFields(bindDoc.text, { ...bindDoc.binds, ...fields }) });
+            if (env !== null) void runOn(bindDoc.id, env, bindPromptFor.query, binds);
           }}
         />
       ) : null}

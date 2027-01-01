@@ -64,7 +64,7 @@ On a Prod tab, the badge, the line above the toolbar, and the Run button are red
 
 ## Write a query
 
-SQL Sight accepts a single `SELECT` statement, including one that starts with `WITH`. The statement must not end with a semicolon.
+SQL Sight runs `SELECT` statements, including those that start with `WITH`. A tab can have several statements, with a semicolon after each one. SQL Sight runs [one at a time](#run-a-query).
 
 | Task | How |
 |---|---|
@@ -90,7 +90,18 @@ Choose the type of each value: Text, Number, Date (`YYYY-MM-DD`), Timestamp (`YY
 
 ## Run a query
 
-Press **F5** or **Ctrl+Enter**. **Stop** ends the wait, although the database may continue for a short time.
+Press **F5** or **Ctrl+Enter**. SQL Sight runs one statement:
+
+| In the editor | What runs |
+|---|---|
+| Nothing is selected | The statement at the cursor. Between two statements, it is the one above. |
+| Text is selected | Exactly the selected text. If it has several statements, only the first one. |
+
+When a tab has more than one statement, the results show which one ran, for example **Statement 2 of 3**.
+
+A statement ends at a semicolon. Without semicolons, a new `SELECT` or `WITH` also starts a new statement, unless it belongs to the query before it, as after `UNION`. A blank line does not end a statement.
+
+**Stop** ends the wait, although the database may continue for a short time.
 
 **Row limit and timeout.** Both apply to every run. The defaults are 50 rows and 60 seconds.
 
@@ -184,7 +195,7 @@ When a tab is closed, SQL Sight deletes its history. The history contains the qu
 
 ## Ask AI
 
-**Ask AI** creates a question from the current query and opens an AI assistant in the default browser.
+**Ask AI** creates a question from the selected text, or from the statement at the cursor, and opens an AI assistant in the default browser.
 
 ![The question before it is sent](images/ask-ai.png)
 
@@ -235,7 +246,7 @@ SQL Sight can be used entirely with the keyboard. In the editor, the Tab key ins
 
 | Keys | What they do |
 |---|---|
-| F5 or Ctrl+Enter | Run the query |
+| F5 or Ctrl+Enter | Run the selected text, or the statement at the cursor |
 | Shift+Alt+F | Format the query or the selection (in the editor) |
 | Ctrl+F | Find |
 | Ctrl+H | Replace |
@@ -312,7 +323,7 @@ The `README.txt` in the data folder explains each file. To back up the data, clo
 |---|---|
 | Windows shows a warning at the first start | SQL Sight is not code-signed. See [Download](../README.md#1-download). |
 | The connection test fails | See the table in [Set up BI Publisher](bi-publisher-setup.md#troubleshooting). |
-| "Remove the semicolon" | Remove every `;`, including one at the end of the query. |
+| "Only SELECT statements…", with **Selected text** above the message | Only a part of the query is selected. Select the full statement, or clear the selection, and run again. |
 | "Only SELECT statements are allowed" | SQL Sight does not run PL/SQL or statements that change data. |
 | The query stops at the timeout | Simplify the query, or increase **Timeout** above the editor. |
 | The result is too large | Select fewer columns or lower the row limit. |

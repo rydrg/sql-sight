@@ -9,6 +9,7 @@
 
 import { formatCount } from "./format";
 import type { QueryResult } from "../../core/bip/rowset";
+import type { RunQuery } from "../../core/sql/statements";
 import type { EnvironmentType } from "../../core/environments/environment";
 
 /** The environment a run was started on. Kept with the run: the tab can be moved to another environment afterwards. */
@@ -21,6 +22,7 @@ export interface RunEnvironment {
 /** A result on the screen. */
 export interface DoneRun {
   readonly status: "done";
+  readonly query: RunQuery;
   readonly environment: RunEnvironment;
   readonly resultId: string;
   readonly result: QueryResult;
@@ -32,9 +34,9 @@ export interface DoneRun {
 /** Only the last run is shown: when a run starts, the rows of the one before it go. */
 export type RunState =
   | { readonly status: "idle" }
-  | { readonly status: "running"; readonly requestId: string; readonly environment: RunEnvironment; readonly startedAtMs: number }
+  | { readonly status: "running"; readonly query: RunQuery; readonly requestId: string; readonly environment: RunEnvironment; readonly startedAtMs: number }
   | DoneRun
-  | { readonly status: "failed"; readonly kind: string; readonly message: string }
+  | { readonly status: "failed"; readonly query: RunQuery; readonly kind: string; readonly message: string }
   | { readonly status: "cancelled" };
 
 /** The rows on the screen, if the last run gave any. */
@@ -45,7 +47,7 @@ export function shownResult(state: RunState): DoneRun | null {
 export const IDLE: RunState = { status: "idle" };
 
 export type RunEvent =
-  | { readonly type: "start"; readonly requestId: string; readonly environment: RunEnvironment; readonly nowMs: number }
+  | { readonly type: "start"; readonly query: RunQuery; readonly requestId: string; readonly environment: RunEnvironment; readonly nowMs: number }
   | { readonly type: "succeed"; readonly requestId: string; readonly resultId: string; readonly result: QueryResult; readonly durationMs: number }
   | { readonly type: "fail"; readonly requestId: string; readonly kind: string; readonly message: string }
   | { readonly type: "dropped"; readonly resultIds: readonly string[] }
@@ -55,13 +57,13 @@ export function reduceRun(state: RunState, event: RunEvent): RunState {
   switch (event.type) {
     case "start":
       // Only one run per tab at a time.
-      return state.status === "running" ? state : { status: "running", requestId: event.requestId, environment: event.environment, startedAtMs: event.nowMs };
+      return state.status === "running" ? state : { status: "running", query: event.query, requestId: event.requestId, environment: event.environment, startedAtMs: event.nowMs };
     case "succeed":
       if (state.status !== "running" || state.requestId !== event.requestId) return state;
-      return { status: "done", environment: state.environment, resultId: event.resultId, result: event.result, durationMs: event.durationMs, exportable: true };
+      return { status: "done", query: state.query, environment: state.environment, resultId: event.resultId, result: event.result, durationMs: event.durationMs, exportable: true };
     case "fail":
       if (state.status !== "running" || state.requestId !== event.requestId) return state;
-      return event.kind === "cancelled" ? { status: "cancelled" } : { status: "failed", kind: event.kind, message: event.message };
+      return event.kind === "cancelled" ? { status: "cancelled" } : { status: "failed", query: state.query, kind: event.kind, message: event.message };
     case "dropped":
       return state.status === "done" && state.exportable && event.resultIds.includes(state.resultId) ? { ...state, exportable: false } : state;
     case "clear":

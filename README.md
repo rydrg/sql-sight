@@ -80,7 +80,7 @@ See [SECURITY.md](.github/SECURITY.md) for additional details and instructions o
 - SQL Sight does not support corporate proxies that require separate proxy authentication credentials.
 - A result set is limited to approximately 64 MB of report data. For larger results, select fewer columns or rows.
 - When a query returns zero rows, SQL Sight cannot display column names because BI Publisher does not return them.
-- Trailing semicolons must be removed from the end of a query, as SQL Sight does not accept them.
+- SQL Sight runs one statement at a time: the selected text, or the statement at the cursor.
 - Windows only.
 
 ## Building from source

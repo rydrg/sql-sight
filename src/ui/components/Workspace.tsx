@@ -79,6 +79,8 @@ export function Workspace({ editor, banner, environment, environments, onUseHist
   const height = liveHeight ?? resultsHeight;
   // A run that finishes shows the results, and tells the history list to refresh.
   const shown = shownResult(run);
+  // Which part of the tab the last run was for.
+  const part = run.status === "idle" || run.status === "cancelled" ? null : run.query.label;
   const finished = run.status === "done" ? run.resultId : run.status;
   return (
     <div className="workspace">
@@ -103,6 +105,7 @@ export function Workspace({ editor, banner, environment, environments, onUseHist
         }}
       />
       <div className="results-area" data-region="results" style={{ height }}>
+      <div className="results-bar">
       <div className="results-tabs" role="tablist" aria-label="Results area" onKeyDown={moveInTabs}>
         <button type="button" role="tab" id="results-tab" aria-controls="results-panel" tabIndex={tab === "results" ? 0 : -1} aria-selected={tab === "results"} className={`results-tab${tab === "results" ? " active" : ""}`} onClick={() => { setTab("results"); }}>
           Results
@@ -111,6 +114,8 @@ export function Workspace({ editor, banner, environment, environments, onUseHist
           History
         </button>
       </div>
+      {part !== null && tab === "results" ? <span className="results-part">{part}</span> : null}
+      </div>
       {tab === "history" ? (
         <section className="results" id="results-panel" role="tabpanel" aria-labelledby="history-tab">
           <HistoryPanel environments={environments} tabId={docId} refreshToken={finished} onUse={(sql, environmentId) => { setTab("results"); onUseHistory(sql, environmentId); }} />
@@ -118,7 +123,7 @@ export function Workspace({ editor, banner, environment, environments, onUseHist
       ) : (
       <section className="results" id="results-panel" role="tabpanel" aria-labelledby="results-tab">
         {run.status === "idle" ? (
-          <p className="results-message muted">{environment === null ? "Choose an environment, then press F5 to run." : "Press F5 to run the query."}</p>
+          <p className="results-message muted">{environment === null ? "Choose an environment, then press F5 to run." : "Press F5 to run the selected text, or the statement at the cursor."}</p>
         ) : null}
         {run.status === "running" ? (
           <p className="results-message">

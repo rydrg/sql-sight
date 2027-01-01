@@ -10,7 +10,7 @@ export function runAnnouncement(before: RunState, now: RunState): string | null 
     case "idle":
       return null;
     case "running":
-      return before.status === "running" && before.requestId === now.requestId ? null : "Query started";
+      return before.status === "running" && before.requestId === now.requestId ? null : now.query.label === null ? "Query started" : `Query started. ${now.query.label}`;
     case "cancelled":
       return "Query stopped";
     case "failed":

@@ -65,6 +65,39 @@ describe("a query with the keyboard", () => {
     await until("the Save dialog", async () => typeof (await app.inMain("return globalThis.offered;")) === "string");
   });
 
+  it("runs the statement at the cursor, or the selected text, and says which one", async () => {
+    const before = server.queries.length;
+    await app.type("select * from rows_3;\nselect * from rows_4;\nselect * from rows_5");
+    await app.press("F5");
+    await app.seeText(".results-head", "5 rows");
+    await app.seeText(".results-bar", "Statement 3 of 3");
+    await app.press("ArrowUp");
+    await app.press("F5");
+    await app.seeText(".results-head", "4 rows");
+    await app.seeText(".results-bar", "Statement 2 of 3");
+    await app.press("a", "ctrl");
+    await app.press("F5");
+    await app.seeText(".results-head", "3 rows");
+    await app.seeText(".results-bar", "Statement 1 of 3 in the selection");
+    await app.press("ArrowRight");
+    await app.press("ArrowUp", "shift");
+    await app.press("F5");
+    await app.seeText(".results-head", "5 rows");
+    await app.seeText(".results-bar", "Selected text");
+    // Each run sent one statement, and no semicolon.
+    const sent = server.queries.slice(before).map((sql) => sql.split("\n")[0]);
+    expect(sent).toEqual(["select * from rows_5", "select * from rows_4", "select * from rows_3", "select * from rows_5"]);
+    expect(server.queries.slice(before).join("")).not.toContain(";");
+  });
+
+  it("asks only for the bind values of the statement that runs", async () => {
+    await app.type("select * from rows_3 where a = :first;\nselect * from rows_4 where b = :second");
+    await app.press("F5");
+    await app.seeText("[role=dialog]", "second");
+    expect(await app.text("[role=dialog]")).not.toContain("first");
+    await app.click("Cancel", "[role=dialog]");
+  });
+
   it("says little about a query that waits, and once that it stopped or failed", async () => {
     await app.evaluate("window.said = [];");
     await app.type("select * from no_answer");

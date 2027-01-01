@@ -5,18 +5,19 @@ import type { Runs, RunState } from "../../src/ui/logic/runState";
 
 const result: QueryResult = { columns: ["A"], rows: [["1"], ["2"]], truncated: false };
 const environment = { id: "env-1", name: "Production", type: "prod" as const };
-const running: RunState = { status: "running", requestId: "r1", environment, startedAtMs: 1000 };
+const query = { sql: "select 1 from a", label: "Statement 1 of 2" };
+const running: RunState = { status: "running", query, requestId: "r1", environment, startedAtMs: 1000 };
 
 describe("reduceRun", () => {
   it("starts from idle and records when it started", () => {
-    expect(reduceRun(IDLE, { type: "start", requestId: "r1", environment, nowMs: 1000 })).toEqual(running);
+    expect(reduceRun(IDLE, { type: "start", query, requestId: "r1", environment, nowMs: 1000 })).toEqual(running);
   });
   it("does not start a second run while one is running", () => {
-    expect(reduceRun(running, { type: "start", requestId: "r2", environment, nowMs: 2000 })).toBe(running);
+    expect(reduceRun(running, { type: "start", query, requestId: "r2", environment, nowMs: 2000 })).toBe(running);
   });
   it("finishes with the result of the current run", () => {
     const s = reduceRun(running, { type: "succeed", requestId: "r1", resultId: "res1", result, durationMs: 1800 });
-    expect(s).toEqual({ status: "done", environment, resultId: "res1", result, durationMs: 1800, exportable: true });
+    expect(s).toEqual({ status: "done", query, environment, resultId: "res1", result, durationMs: 1800, exportable: true });
   });
   it("ignores answers for another request", () => {
     expect(reduceRun(running, { type: "succeed", requestId: "old", resultId: "x", result, durationMs: 1 })).toBe(running);
@@ -26,19 +27,19 @@ describe("reduceRun", () => {
     expect(reduceRun(IDLE, { type: "succeed", requestId: "r1", resultId: "x", result, durationMs: 1 })).toBe(IDLE);
   });
   it("records a failure with its kind and message", () => {
-    expect(reduceRun(running, { type: "fail", requestId: "r1", kind: "timeout", message: "Too slow." })).toEqual({ status: "failed", kind: "timeout", message: "Too slow." });
+    expect(reduceRun(running, { type: "fail", requestId: "r1", kind: "timeout", message: "Too slow." })).toEqual({ status: "failed", query, kind: "timeout", message: "Too slow." });
   });
   it("shows a cancelled run as cancelled, not as an error", () => {
     expect(reduceRun(running, { type: "fail", requestId: "r1", kind: "cancelled", message: "Cancelled." })).toEqual({ status: "cancelled" });
   });
   it("lets a new run start after a failure or a result", () => {
     const failed = reduceRun(running, { type: "fail", requestId: "r1", kind: "x", message: "m" });
-    expect(reduceRun(failed, { type: "start", requestId: "r2", environment, nowMs: 5 }).status).toBe("running");
+    expect(reduceRun(failed, { type: "start", query, requestId: "r2", environment, nowMs: 5 }).status).toBe("running");
   });
   it("shows only the rows of the last run", () => {
     const first = reduceRun(running, { type: "succeed", requestId: "r1", resultId: "res1", result, durationMs: 1 });
     expect(shownResult(first)).toBe(first);
-    const again = reduceRun(first, { type: "start", requestId: "r2", environment, nowMs: 5 });
+    const again = reduceRun(first, { type: "start", query, requestId: "r2", environment, nowMs: 5 });
     expect(shownResult(again)).toBeNull();
     expect(shownResult(reduceRun(again, { type: "fail", requestId: "r2", kind: "database", message: "ORA-00942" }))).toBeNull();
     expect(shownResult(reduceRun(again, { type: "fail", requestId: "r2", kind: "cancelled", message: "" }))).toBeNull();
@@ -73,7 +74,7 @@ describe("summarizeResult", () => {
 });
 
 describe("the runs of all tabs", () => {
-  const start = (docId: string, requestId: string) => ({ docId, event: { type: "start" as const, requestId, environment, nowMs: 1000 } });
+  const start = (docId: string, requestId: string) => ({ docId, event: { type: "start" as const, query, requestId, environment, nowMs: 1000 } });
   const succeed = (docId: string, requestId: string, resultId: string) => ({ docId, event: { type: "succeed" as const, requestId, resultId, result, durationMs: 1 } });
   const two = [start("a", "r1"), start("b", "r2"), succeed("a", "r1", "res1"), succeed("b", "r2", "res2")].reduce<Runs>(reduceRuns, {});
 

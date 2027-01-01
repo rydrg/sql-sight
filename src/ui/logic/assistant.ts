@@ -1,7 +1,20 @@
 import { referencedTables } from "../../core/sql/completionContext";
+import { pickStatement } from "../../core/sql/statements";
+import type { StatementRange } from "../../core/sql/statements";
+import type { RunState } from "./runState";
 
 /** Most tables whose columns go into a question. */
 export const MAX_SCHEMA_TABLES = 5;
+
+/**
+ * What to ask about: the same SQL that Run would take, which is the selected text or the statement at the cursor.
+ * The last error goes along only when it is about that SQL: it was in the failed run, or the failed SQL was changed since.
+ */
+export function askAbout(text: string, selection: StatementRange | null, run: RunState): { readonly sql: string; readonly error: string | null } {
+  const { sql } = pickStatement(text, selection);
+  const isAbout = run.status === "failed" && (run.query.sql.includes(sql) || !text.includes(run.query.sql));
+  return { sql, error: isAbout ? run.message : null };
+}
 
 /** The tables of the query that exist in the loaded names, in the order the query mentions them. */
 export function schemaTables(sql: string, knownTables: readonly string[]): string[] {

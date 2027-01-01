@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Run uses the selected text, or the statement at the cursor. A tab can have several statements, and the results show which one ran. A semicolon after a statement is no longer a problem.
+- Ask AI asks about that statement only, and not about the full tab.
 - Create Report checks the name of the personal folder before it writes, so it cannot write outside its own folder.
 - Create Report asks the user to sign in again when BI Publisher answers with a login page. Before, this could look like a success.
 - Create Report sends nothing more after Cancel, also while it waits for BI Publisher to delete an old file.

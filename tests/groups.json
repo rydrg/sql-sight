@@ -49,6 +49,7 @@
     "unit": [
       "tests/core/binds/binds.test.ts",
       "tests/core/sql/rowLimit.test.ts",
+      "tests/core/sql/statements.test.ts",
       "tests/core/bip/client.test.ts",
       "tests/core/bip/request.test.ts",
       "tests/core/bip/reportAddress.test.ts",

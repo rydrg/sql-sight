@@ -13,7 +13,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
   {
     title: "Editor",
     shortcuts: [
-      { keys: "F5 or Ctrl+Enter", does: "Run the query" },
+      { keys: "F5 or Ctrl+Enter", does: "Run the selected text, or the statement at the cursor" },
       { keys: "Shift+Alt+F", does: "Format the query or the selection (in the editor)" },
       { keys: "Ctrl+F", does: "Find" },
       { keys: "Ctrl+H", does: "Replace" },

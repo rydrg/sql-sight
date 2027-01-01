@@ -936,12 +936,26 @@ main.main {
 }
 
 /* Results area tabs and History */
+.results-bar {
+  display: flex;
+  align-items: center;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+}
 .results-tabs {
   display: flex;
   gap: 2px;
   padding: 0 8px;
-  border-top: 1px solid var(--border);
-  background: var(--surface-2);
+}
+/* Which statement of the tab the results are for. */
+.results-part {
+  min-width: 0;
+  margin-left: auto;
+  padding: 0 12px;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .results-tab {
   padding: 5px 12px;

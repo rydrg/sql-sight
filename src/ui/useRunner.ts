@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import type { BindValue } from "../core/binds/binds";
+import type { RunQuery } from "../core/sql/statements";
 import { unpackResult } from "../core/results/resultWork";
 import { useClient } from "./clientContext";
 import { reduceRuns } from "./logic/runState";
@@ -14,7 +15,7 @@ export interface RunLimits {
 export interface Runner {
   readonly runs: Runs;
   /** `limits` replace the settings' row limit and timeout for this one run. Resolves to the kind of failure, or null. */
-  readonly run: (docId: string, environment: RunEnvironment, sql: string, binds: Readonly<Record<string, BindValue>>, limits?: RunLimits) => Promise<string | null>;
+  readonly run: (docId: string, environment: RunEnvironment, query: RunQuery, binds: Readonly<Record<string, BindValue>>, limits?: RunLimits) => Promise<string | null>;
   /** Ask the shell to stop this tab's running query. */
   readonly stop: (docId: string) => void;
   /** Forget a tab's run (when the tab closes), stopping it first if it is still running. */
@@ -31,11 +32,11 @@ export function useRunner(): Runner {
   }, [runs]);
 
   const run = useCallback<Runner["run"]>(
-    async (docId, environment, sql, binds, limits) => {
+    async (docId, environment, query, binds, limits) => {
       if (latest.current[docId]?.status === "running") return null;
       const requestId = crypto.randomUUID();
-      dispatch({ docId, event: { type: "start", requestId, environment: { id: environment.id, name: environment.name, type: environment.type }, nowMs: Date.now() } });
-      const answer = await client.runQuery({ requestId, environmentId: environment.id, tabId: docId, sql, binds, ...(limits?.rowLimit === undefined ? {} : { rowLimit: limits.rowLimit }), ...(limits?.timeoutSeconds === undefined ? {} : { timeoutSeconds: limits.timeoutSeconds }) });
+      dispatch({ docId, event: { type: "start", query, requestId, environment: { id: environment.id, name: environment.name, type: environment.type }, nowMs: Date.now() } });
+      const answer = await client.runQuery({ requestId, environmentId: environment.id, tabId: docId, sql: query.sql, binds, ...(limits?.rowLimit === undefined ? {} : { rowLimit: limits.rowLimit }), ...(limits?.timeoutSeconds === undefined ? {} : { timeoutSeconds: limits.timeoutSeconds }) });
       dispatch({
         docId,
         event: answer.ok

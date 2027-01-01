@@ -1,5 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { MAX_SCHEMA_TABLES, openedMessage, schemaTables, withTimeout } from "../../src/ui/logic/assistant";
+import { askAbout, MAX_SCHEMA_TABLES, openedMessage, schemaTables, withTimeout } from "../../src/ui/logic/assistant";
+
+describe("askAbout", () => {
+  const text = "select 1 from a;\nselect 2 from b";
+  const at = (offset: number) => ({ start: offset, end: offset });
+  const failed = (sql: string) => ({ status: "failed" as const, query: { sql, label: null }, kind: "database", message: "ORA-00942" });
+  it("asks about the statement at the cursor, or the selected text, and never about the rest of the tab", () => {
+    expect(askAbout(text, at(20), { status: "idle" })).toEqual({ sql: "select 2 from b", error: null });
+    expect(askAbout(text, { start: 0, end: 15 }, { status: "idle" })).toEqual({ sql: "select 1 from a", error: null });
+  });
+  it("adds the error only when it is about that statement", () => {
+    expect(askAbout(text, at(20), failed("select 2 from b")).error).toBe("ORA-00942");
+    expect(askAbout(text, { start: 24, end: 32 }, failed("select 2 from b")).error).toBe("ORA-00942");
+    expect(askAbout(text, at(0), failed("select 2 from b")).error).toBeNull();
+    // The failed statement was changed after the run.
+    expect(askAbout(text, at(20), failed("select 2 from bb")).error).toBe("ORA-00942");
+  });
+});
 
 describe("schemaTables", () => {
   const known = ["PER_ALL_PEOPLE_F", "PER_PERSON_NAMES_F", "PAY_X"];

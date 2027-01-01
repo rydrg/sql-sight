@@ -47,7 +47,7 @@ SQL Sight is an open-source, portable, Windows-first desktop app that runs read-
 ## SQL and execution guardrails
 
 - SELECT-only enforcement uses a real SQL tokenizer, never regular expressions. Reject DML, DDL, PL/SQL blocks, stacked statements and writes hidden in comments or CTEs.
-- Every semicolon is rejected with a clear message asking the user to remove it.
+- A run sends one statement: the selected text, or the statement at the cursor. `src/core/sql/statements.ts` picks it in the window and leaves out the semicolon after it. The validator in the shell still rejects every semicolon, so two statements can never go together.
 - Bind values are put into the SQL only as checked, typed literals (`src/core/binds/`), because the BIP report takes only the full query (in one parameter, or in pieces when it is long). Never put raw text from the person into SQL or XML.
 - The row limit and timeout are always enforced, and a truncation notice is always shown.
 - **No confirmation is asked before running a query on any environment, Prod included**, because queries are SELECT-only. Do not add a Prod run-confirmation gate.
