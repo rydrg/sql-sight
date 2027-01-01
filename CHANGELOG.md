@@ -1,9 +1,5 @@
 # Changelog
 
-## Unreleased
-
-- **Help > User Guide** and **Help > BI Publisher Setup** open the guides on GitHub in the default browser.
-
 ## 0.5.0
 
 The first release.
@@ -37,4 +33,5 @@ The first release.
 
 - Four themes, your own themes, and an interface size up to 200%.
 - Full use with the keyboard.
+- **Help > User Guide** and **Help > BI Publisher Setup** open the guides on GitHub in the default browser.
 - A setup program and a portable zip.
