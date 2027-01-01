@@ -8,6 +8,7 @@
  */
 
 
+import { LOGIN_PATH } from "../sso/hosts";
 import { err } from "./errors";
 import type { BipError, Result } from "./errors";
 import { buildEndpointUrl, EXPLAIN_PARAMETER, pathPartProblem, sqlParameters, validateReportPath } from "./request";
@@ -24,8 +25,6 @@ const BAD_PATH: BipError = { kind: "config", message: "The report path must star
 const DENIED_PAGE = "/xmlpserver/deny.jsp";
 /** BI Publisher sends people here when a report fails, for example because a table does not exist. The sign-in still works. */
 const FAILED_PAGE = "/xmlpserver/viewer/oom.jsp";
-/** Pages on the tenant that belong to a login. */
-const LOGIN_PATH = /log-?in|log-?on|sign-?in|sign-?on|sso|saml|oauth|cloudgate/i;
 
 /** Is this BI Publisher's own page about a failed report? It is the only redirect whose page is read. */
 export function isFailedReportPage(path: string): boolean {

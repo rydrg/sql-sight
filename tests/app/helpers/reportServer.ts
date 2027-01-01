@@ -30,6 +30,8 @@ export interface ReportServer {
   readonly uploads: readonly string[];
   /** Browser sign-in: the cookies given so far stop working. */
   endSessions(): void;
+  /** How many requests arrived with SQL Sight's own mark, which must never leave the computer. */
+  marks(): number;
   /** How many times the login page was opened. */
   logins(): number;
   close(): void;
@@ -53,7 +55,9 @@ export async function startReportServer(): Promise<ReportServer> {
   const missing = (path: string): boolean => path.includes("_v1.xdo") && !uploads.includes(path);
   let session = 1;
   let logins = 0;
+  let marks = 0;
   const server = createServer({ key: certificate.key, cert: certificate.cert }, (request, response) => {
+    if (request.headers["x-sqlsight-request"] !== undefined) marks += 1;
     const parts: Buffer[] = [];
     request.on("data", (part: Buffer) => { parts.push(part); });
     request.on("end", () => {
@@ -107,10 +111,16 @@ export async function startReportServer(): Promise<ReportServer> {
           response.end(`<!DOCTYPE html><html><head><title>Error</title></head><body>${path.includes("silent") ? "The report cannot be rendered." : "ORA-00942: table or view does not exist"}</body></html>`);
           return;
         }
+        // A frame of the login page that is sent to an address that is not allowed.
+        if (path === "/fake-frame") {
+          response.writeHead(302, { location: "http://frame.example.invalid/" });
+          response.end();
+          return;
+        }
         if (request.method === "GET") {
           logins += 1;
           response.writeHead(200, { "content-type": "text/html", "set-cookie": `${cookie}; Path=/; Secure; HttpOnly` });
-          response.end("<!DOCTYPE html><title>Login</title>");
+          response.end('<!DOCTYPE html><title>Login</title><iframe src="/fake-frame"></iframe>');
           return;
         }
         const allowed = (request.headers.cookie ?? "").split("; ").includes(cookie);
@@ -149,6 +159,7 @@ export async function startReportServer(): Promise<ReportServer> {
     queries,
     uploads,
     endSessions: () => { session += 1; },
+    marks: () => marks,
     logins: () => logins,
     close: () => {
       server.closeAllConnections();

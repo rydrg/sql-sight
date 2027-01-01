@@ -5,7 +5,7 @@ import type { SignInOutcome } from "../../src/shell/ssoSessions";
 
 const target = { id: "env-1", tenantUrl: "https://tenant.example.com" };
 
-function make(outcomes: SignInOutcome[] = [{ ok: true }]) {
+function make(outcomes: SignInOutcome[] = [{ ok: true }], name = "p") {
   const log: string[] = [];
   let count = 0;
   let release: (() => void) | null = null;
@@ -22,7 +22,7 @@ function make(outcomes: SignInOutcome[] = [{ ok: true }]) {
       log.push(`clear ${partition}`);
       return Promise.resolve();
     },
-    newPartition: () => `p${String((count += 1))}`,
+    newPartition: () => `${name}${String((count += 1))}`,
   });
   return { sessions, log, finish: () => { release?.(); } };
 }
@@ -117,6 +117,42 @@ describe("sso sessions", () => {
     expect(log).toEqual(["open p1", "clear p1"]);
     await sessions.signOut("env-1");
     expect(log).toHaveLength(2);
+  });
+
+  it("does not bring back a session when the person signs out while the window is open", async () => {
+    const { sessions, log, finish } = make();
+    const p = sessions.signIn(target);
+    await sessions.signOut("env-1");
+    finish();
+    expect(await p).toMatchObject({ ok: false, kind: "cancelled" });
+    expect(sessions.state("env-1")).toBeNull();
+    expect(log).toEqual(["open p1", "clear p1"]);
+    // The next sign-in is not affected.
+    const next = sessions.signIn(target);
+    finish();
+    expect(await next).toEqual({ ok: true });
+  });
+
+  it("clears a continued session again when the person signs out while its window is open", async () => {
+    const { sessions, log, finish } = make([{ ok: true }, { ok: true }]);
+    let p = sessions.signIn(target);
+    finish();
+    await p;
+    sessions.confirm("env-1");
+    sessions.markExpired("env-1");
+    p = sessions.signIn(target);
+    await sessions.signOut("env-1");
+    finish();
+    expect(await p).toMatchObject({ ok: false, kind: "cancelled" });
+    expect(sessions.states()).toEqual([]);
+    expect(log).toEqual(["open p1", "resume p1", "clear p1", "clear p1"]);
+  });
+
+  it("refuses a session that would be written to disk, before any window opens", async () => {
+    const { sessions, log } = make([], "persist:p");
+    await expect(sessions.signIn(target)).rejects.toThrow("must stay in memory");
+    await expect(sessions.signIn(target)).rejects.toThrow("must stay in memory");
+    expect(log).toEqual([]);
   });
 
   it("gives a transport tied to the signed-in partition, and one that always fails when signed out", async () => {

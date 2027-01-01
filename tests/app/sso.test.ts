@@ -97,6 +97,10 @@ describe("browser sign-in", () => {
     });
     expect(log).toContain("/xmlpserver/~(hidden)");
     expect(log).toContain("http.error-page");
+    // The frame was stopped, and the sign-in went on.
+    expect(log).toContain("signin.frame-refused");
+    expect(log).not.toContain('kind="blocked"');
+    expect(server.marks()).toBe(0);
     expect(log).not.toMatch(/test\.person|fake-session|rows_3|query1/);
   });
 });

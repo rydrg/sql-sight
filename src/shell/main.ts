@@ -158,7 +158,7 @@ async function start(dataDir: { readonly path: string }): Promise<void> {
     transport: createHttpTransport({ fetchImpl: (url, init) => net.fetch(url, init), diagnostics, label: "password" }),
     sso: createSsoSessions({
       openWindow: createSignInOpener(() => mainWindow, diagnostics),
-      makeTransport: (partition) => createHttpTransport({ fetchImpl: (url, init) => session.fromPartition(partition).fetch(url, init), credentials: "include", redirectTarget: watchRedirects(partition), readRedirectPage: isFailedReportPage, diagnostics, label: "browser" }),
+      makeTransport: (partition) => createHttpTransport({ fetchImpl: (url, init) => session.fromPartition(partition).fetch(url, init), credentials: "include", trackRequest: watchRedirects(partition), readRedirectPage: isFailedReportPage, diagnostics, label: "browser" }),
       clearPartition: clearSignInSession,
       newPartition: () => `sso-${randomUUID()}`,
     }),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isAfterSignIn, judgeSignInUrl, queryRedirect, tenantHost, sameServer } from "../../../src/core/sso/hosts";
+import { isAfterSignIn, isFrameAllowed, judgeSignInUrl as judge, queryRedirect, tenantHost, sameServer } from "../../../src/core/sso/hosts";
 
 describe("tenantHost", () => {
   it("is the lower-case host of an https address", () => {
@@ -11,7 +11,15 @@ describe("tenantHost", () => {
   });
 });
 
+const judgeSignInUrl = (url: string, tenant = "https://tenant.example.com") => judge(url, tenant);
+
 describe("judgeSignInUrl", () => {
+  it("allows an unusual port only when it is the tenant's own", () => {
+    const own = "https://tenant.example.com:8443";
+    expect(judgeSignInUrl(`${own}/xmlpserver/`, own).allowed).toBe(true);
+    expect(judgeSignInUrl("https://login.example.com/x", own).allowed).toBe(true);
+    for (const other of ["https://tenant.example.com:9000/", "https://login.example.com:8443/", "http://tenant.example.com:8443/", "https://u:p@tenant.example.com:8443/"]) expect(judgeSignInUrl(other, own).allowed).toBe(false);
+  });
   it("allows the tenant and the identity provider it redirects to, over https", () => {
     expect(judgeSignInUrl("https://tenant.example.com/xmlpserver/").allowed).toBe(true);
     expect(judgeSignInUrl("https://login.example.com/oauth2/v1/authorize?x=1").allowed).toBe(true);
@@ -34,6 +42,13 @@ describe("judgeSignInUrl", () => {
   });
 });
 
+describe("a frame inside a sign-in page", () => {
+  it("may be empty or https, and nothing else", () => {
+    for (const good of ["about:blank", "about:srcdoc", "https://login.example.com/frame"]) expect(isFrameAllowed(good, "https://tenant.example.com")).toBe(true);
+    for (const bad of ["http://login.example.com/", "file:///C:/x", "ms-settings:display", "https://login.example.com:8443/", "data:text/html,x", ""]) expect(isFrameAllowed(bad, "https://tenant.example.com")).toBe(false);
+  });
+});
+
 describe("sameServer", () => {
   it("ignores the path, letter case, spaces and the default port", () => {
     expect(sameServer("https://tenant.example.com", " https://TENANT.example.com:443/xmlpserver ")).toBe(true);
@@ -53,6 +68,11 @@ describe("a page after signing in", () => {
     ["https://tenant.example.com/xmlpserver/login.jsp", false],
     ["https://tenant.example.com/oam/server/sign-in", false],
     ["https://tenant.example.com/cloudgate/v1/oauth2/callback", false],
+    ["https://tenant.example.com/logon", false],
+    ["https://tenant.example.com/fed/sign-on", false],
+    ["https://tenant.example.com/fed/sp/sso", false],
+    ["https://tenant.example.com/cloudgate/check", false],
+    ["http://tenant.example.com/xmlpserver/servlet/home", false],
     ["https://idp.example.com/home", false],
     ["", false],
   ])("%s: %s", (url, wanted) => {
@@ -69,6 +89,7 @@ describe("queryRedirect", () => {
   });
   it.each([
     ["a page of the sign-in window", { method: "GET" }],
+    ["a query whose address cannot be read", { url: "nonsense" }],
     ["an address outside BI Publisher", { url: "https://login.example.com/oauth2/token" }],
     ["an answer that is no redirect", { statusCode: 200 }],
     ["an error", { statusCode: 400 }],

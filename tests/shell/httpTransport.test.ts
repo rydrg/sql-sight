@@ -115,7 +115,21 @@ describe("http transport: browser sign-in cookies", () => {
   });
 });
 
+/** A request that is followed, whose redirect points to `target`. */
+const tracked = (target: string | undefined, onDone: () => void = () => undefined) => ({ headers: { Mark: "m1" }, target: () => target, done: onDone });
+
 describe("http transport: redirects", () => {
+  it("marks each request, and stops following it however it ends", async () => {
+    let done = 0;
+    const sent: unknown[] = [];
+    const answers = [() => Promise.resolve(new Response("ok")), () => Promise.reject(new Error("Redirect was cancelled")), () => Promise.reject(new Error("aborted"))];
+    for (const answer of answers) {
+      await createHttpTransport({ fetchImpl: (_url, init) => { sent.push(init.headers); return answer(); }, trackRequest: () => tracked(undefined, () => { done += 1; }) })
+        .post({ url: "https://tenant.example.com/x", headers: { A: "b" }, body: "", signal: new AbortController().signal }).catch(() => undefined);
+    }
+    expect(sent).toEqual(Array(3).fill({ A: "b", Mark: "m1" }));
+    expect(done).toBe(3);
+  });
   it("reports a refused redirect as a redirect answer, not a network failure, without following it", async () => {
     const t = createHttpTransport({ fetchImpl: () => Promise.reject(new Error("Redirect was cancelled")) });
     expect(await t.post({ url: "https://tenant.example.com/x", headers: {}, body: "", signal: new AbortController().signal })).toEqual({ status: 302, body: "" });
@@ -125,7 +139,7 @@ describe("http transport: redirects", () => {
     const answer = (target: string | undefined) =>
       createHttpTransport({
         fetchImpl: () => Promise.reject(new Error("Redirect was cancelled")),
-        redirectTarget: () => target,
+        trackRequest: () => tracked(target),
         diagnostics: (event, fields) => { events.push(`${event} ${JSON.stringify(fields)}`); },
       }).post({ url: "https://tenant.example.com/x", headers: {}, body: "", signal: new AbortController().signal });
     expect(await answer("https://tenant.example.com/xmlpserver/deny.jsp?token=SECRET")).toEqual({ status: 302, body: "", redirectPath: "/xmlpserver/deny.jsp" });
@@ -141,7 +155,7 @@ describe("http transport: redirects", () => {
       createHttpTransport({
         credentials: "include",
         fetchImpl: (url, init) => { calls.push({ url, init }); return init.method === "POST" ? Promise.reject(new Error("Redirect was cancelled")) : second(); },
-        redirectTarget: () => target,
+        trackRequest: () => tracked(target),
         readRedirectPage: (path) => path === "/failed.jsp",
       }).post({ url: "https://tenant.example.com/x", headers: { A: "b" }, body: "SECRET", signal: new AbortController().signal });
     expect(await answer("https://tenant.example.com/failed.jsp?id=1")).toEqual({ status: 302, body: "ORA-00942: no table", redirectPath: "/failed.jsp" });

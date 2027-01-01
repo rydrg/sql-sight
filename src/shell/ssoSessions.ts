@@ -52,10 +52,19 @@ interface Session {
 
 export function createSsoSessions(deps: SsoSessionsDeps): SsoSessions {
   const sessions = new Map<string, Session>();
-  const inProgress = new Set<string>();
+  /** The open sign-in windows, by environment. `signedOut`: the person signed out, or the environment was removed, while it was open. */
+  const inProgress = new Map<string, { signedOut: boolean }>();
   const notSignedIn: HttpTransport = {
     post: () => Promise.reject(new Error("Not signed in.")),
   };
+
+  /** Electron writes a session to disk when its name starts with "persist:", and an empty name is the app's own session. */
+  const memoryPartition = (): string => {
+    const partition = deps.newPartition();
+    if (partition === "" || partition.startsWith("persist:")) throw new Error("A sign-in session must stay in memory.");
+    return partition;
+  };
+  const SIGNED_OUT: SignInOutcome = { ok: false, kind: "cancelled", message: "You signed out, or changed the environment, while the sign-in window was open. Sign in again." };
 
   return {
     state: (id) => sessions.get(id)?.state ?? null,
@@ -64,23 +73,29 @@ export function createSsoSessions(deps: SsoSessionsDeps): SsoSessions {
 
     async signIn(target) {
       if (inProgress.has(target.id)) return { ok: false, kind: "busy", message: "A sign-in window for this environment is already open." };
-      inProgress.add(target.id);
+      const current = { signedOut: false };
+      inProgress.set(target.id, current);
       try {
         const old = sessions.get(target.id);
         // A session that worked and then ended is continued: the organization's own login often still
         // remembers the person, so they are asked for less. Anything else starts in a fresh partition.
         if (old?.state === "expired" && old.worked) {
           const again = await deps.openWindow(target, old.partition, true);
+          if (current.signedOut) {
+            // Sign-out cleared it already, but the window can have filled it again.
+            await deps.clearPartition(old.partition).catch(() => undefined);
+            return SIGNED_OUT;
+          }
           if (again.ok) old.state = "unchecked";
           // If this does not work, the next sign-in starts fresh. A window that was only closed changes nothing.
           if (again.ok || again.kind !== "cancelled") old.worked = false;
           return again;
         }
-        const partition = deps.newPartition();
+        const partition = memoryPartition();
         const outcome = await deps.openWindow(target, partition, false);
-        if (!outcome.ok) {
+        if (current.signedOut || !outcome.ok) {
           await deps.clearPartition(partition).catch(() => undefined);
-          return outcome;
+          return current.signedOut ? SIGNED_OUT : outcome;
         }
         if (old !== undefined) await deps.clearPartition(old.partition).catch(() => undefined);
         sessions.set(target.id, { partition, state: "unchecked", transport: null, worked: false });
@@ -91,6 +106,8 @@ export function createSsoSessions(deps: SsoSessionsDeps): SsoSessions {
     },
 
     async signOut(environmentId) {
+      const open = inProgress.get(environmentId);
+      if (open !== undefined) open.signedOut = true;
       const s = sessions.get(environmentId);
       sessions.delete(environmentId);
       if (s !== undefined) await deps.clearPartition(s.partition).catch(() => undefined);

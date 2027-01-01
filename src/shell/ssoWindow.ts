@@ -5,11 +5,14 @@
  * (the tenant sends the person on to the identity provider; the host shown is in the title).
  */
 
+import { randomUUID } from "node:crypto";
 import { BrowserWindow, session } from "electron";
 import { buildEndpointUrl } from "../core/bip/request";
 import { addressShape, NO_DIAGNOSTICS } from "../core/diagnostics/log";
 import type { DiagnosticSink } from "../core/diagnostics/log";
-import { isAfterSignIn, judgeSignInUrl, queryRedirect, tenantHost } from "../core/sso/hosts";
+import { isAfterSignIn, isFrameAllowed, judgeSignInUrl, tenantHost } from "../core/sso/hosts";
+import { createRedirectWatch } from "./redirectWatch";
+import type { TrackedRequest } from "./redirectWatch";
 import type { SignInOutcome, SignInTarget } from "./ssoSessions";
 
 /** The BI Publisher home page: it asks for a login, and the person lands on it again after signing in. */
@@ -24,26 +27,29 @@ const LOAD_FAILED = "The sign-in page did not open. Check the tenant address and
  * Notes where the redirects of a sign-in session's requests point, so that "access denied" can be told
  * from "sign in again". Only queries count, not the pages of the sign-in window, whose addresses can carry codes.
  */
-export function watchRedirects(partition: string): (url: string) => string | undefined {
-  const targets = new Map<string, string>();
+export function watchRedirects(partition: string): () => TrackedRequest {
+  const watch = createRedirectWatch(randomUUID);
+  const { webRequest } = session.fromPartition(partition);
+  webRequest.onBeforeSendHeaders((details, proceed) => {
+    const requestHeaders = watch.beforeSend(details);
+    proceed(requestHeaders === null ? {} : { requestHeaders });
+  });
   // Not onBeforeRedirect: that can come after the request has already failed. The request waits for this one.
-  session.fromPartition(partition).webRequest.onHeadersReceived((details, proceed) => {
-    const target = queryRedirect(details);
-    if (target !== null) targets.set(details.url, target);
+  webRequest.onHeadersReceived((details, proceed) => {
+    watch.received(details);
     proceed({});
   });
-  return (url) => {
-    const target = targets.get(url);
-    targets.delete(url);
-    return target;
-  };
+  return () => watch.track();
 }
 
-/** Every cookie, cache entry and permission of a sign-in session is thrown away. */
+/** Every cookie, cache entry, permission and remembered login of a sign-in session is thrown away. */
 export async function clearSignInSession(partition: string): Promise<void> {
   const ses = session.fromPartition(partition);
   await ses.clearStorageData();
   await ses.clearCache();
+  await ses.clearAuthCache();
+  ses.webRequest.onBeforeSendHeaders(null);
+  ses.webRequest.onHeadersReceived(null);
 }
 
 export function createSignInOpener(
@@ -64,9 +70,10 @@ export function createSignInOpener(
         callback(false);
       });
       ses.setPermissionCheckHandler(() => false);
-      ses.on("will-download", (event) => {
+      const refuseDownload = (event: { preventDefault(): void }): void => {
         event.preventDefault();
-      });
+      };
+      ses.on("will-download", refuseDownload);
 
       const parent = getParent();
       const win = new BrowserWindow({
@@ -108,7 +115,7 @@ export function createSignInOpener(
         }
       };
       const guard = (event: { preventDefault(): void }, url: string, kind: string): void => {
-        const verdict = judgeSignInUrl(url);
+        const verdict = judgeSignInUrl(url, target.tenantUrl);
         log(`signin.${kind}`, { ...hopOf(url), allowed: verdict.allowed });
         if (!verdict.allowed) {
           event.preventDefault();
@@ -118,7 +125,7 @@ export function createSignInOpener(
             message:
               verdict.refusedHost === null
                 ? "The sign-in page tried to open an address that is not allowed."
-                : `The sign-in tried to go to ${verdict.refusedHost}, which is not a secure (https) address, so it was stopped.`,
+                : `The sign-in tried to go to ${verdict.refusedHost}, which is not a secure (https) address on the usual port, so it was stopped.`,
           });
           return;
         }
@@ -127,8 +134,19 @@ export function createSignInOpener(
       win.webContents.on("will-navigate", (event, url) => {
         guard(event, url, "navigate");
       });
-      win.webContents.on("will-redirect", (event, url) => {
-        guard(event, url, "redirect");
+      // A frame inside the page is not the sign-in itself: a bad address there is stopped, and the sign-in goes on.
+      const guardFrame = (event: { preventDefault(): void }, url: string): void => {
+        if (isFrameAllowed(url, target.tenantUrl)) return;
+        log("signin.frame-refused", hopOf(url));
+        event.preventDefault();
+      };
+      win.webContents.on("will-redirect", (event) => {
+        if (event.isMainFrame) guard(event, event.url, "redirect");
+        else guardFrame(event, event.url);
+      });
+      win.webContents.on("will-frame-navigate", (event) => {
+        // "will-navigate" has the page itself.
+        if (!event.isMainFrame) guardFrame(event, event.url);
       });
       // A certificate the system does not trust is refused (TLS checking is never turned off); the log says it happened.
       win.webContents.on("certificate-error", (_event, url, error) => {
@@ -160,6 +178,7 @@ export function createSignInOpener(
       });
       // Closing the window by hand means "I am done" on a page of the tenant, and "never mind" on a login page.
       win.on("closed", () => {
+        ses.off("will-download", refuseDownload);
         finish(isAfterSignIn(shown, tenant) ? { ok: true } : { ok: false, kind: "cancelled", message: "The sign-in window was closed before the sign-in ended." });
       });
       void win.loadURL(start).catch(() => undefined);

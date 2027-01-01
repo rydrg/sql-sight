@@ -14,6 +14,7 @@ import { oracleCodes } from "../core/bip/oracleError";
 import { addressShape, describeError, NO_DIAGNOSTICS } from "../core/diagnostics/log";
 import type { DiagnosticSink } from "../core/diagnostics/log";
 import type { HttpRequest, HttpResponse, HttpTransport } from "../core/bip/client";
+import type { TrackedRequest } from "./redirectWatch";
 
 export type FetchFunction = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -25,8 +26,8 @@ export interface HttpTransportOptions {
   readonly maxBytes?: number;
   /** Where to record how each request went. It receives the host, path (no query), status and error codes, never headers or bodies. */
   readonly diagnostics?: DiagnosticSink;
-  /** Where the last redirect of an address pointed. Electron refuses a redirect by throwing, which hides the target. */
-  readonly redirectTarget?: (url: string) => string | undefined;
+  /** Follows one request, to say where its redirect pointed. Electron refuses a redirect by throwing, which hides the target. */
+  readonly trackRequest?: () => TrackedRequest;
   /** Which page on the same server may be read after a redirect, by its path. Default: none. It is read with GET, so the request's body is not sent again. */
   readonly readRedirectPage?: (path: string) => boolean;
   /** Says which transport this is in the log, for example "password" or "browser". */
@@ -133,10 +134,11 @@ export function createHttpTransport(options: HttpTransportOptions = {}): HttpTra
       const started = Date.now();
       log("http.request", { transport: label, address: addressShape(request.url), cookies: options.credentials === "include", authorization: "Authorization" in request.headers });
       let response: Response;
+      const tracked = options.trackRequest?.();
       try {
         response = await fetchImpl(request.url, {
           method: request.method ?? "POST",
-          headers: request.headers,
+          headers: { ...request.headers, ...tracked?.headers },
           ...(request.method === "GET" ? {} : { body: request.bytes ?? request.body }),
           redirect: "manual",
           signal: request.signal,
@@ -147,7 +149,7 @@ export function createHttpTransport(options: HttpTransportOptions = {}): HttpTra
         // Electron refuses a redirect it was told not to follow by throwing, instead of returning the 3xx answer.
         // Report it as the redirect it was (nothing was followed), so callers can tell it from a network failure.
         if (error instanceof Error && /redirect was cancelled/i.test(error.message)) {
-          const target = options.redirectTarget?.(request.url);
+          const target = tracked?.target();
           log("http.redirect", { transport: label, note: "the server answered with a redirect, which is never followed", target: target === undefined ? "-" : addressShape(target), ms: Date.now() - started });
           const redirect = redirectPathOf(target, request.url);
           const page = target !== undefined && redirect.redirectPath !== undefined && options.readRedirectPage?.(redirect.redirectPath) === true ? await readPage(new URL(target, request.url).href, request.signal) : "";
@@ -155,6 +157,8 @@ export function createHttpTransport(options: HttpTransportOptions = {}): HttpTra
         }
         log("http.error", { transport: label, stage: "send", ms: Date.now() - started, ...describeError(error) });
         throw error;
+      } finally {
+        tracked?.done();
       }
       let body: Uint8Array<ArrayBuffer>;
       try {

@@ -80,6 +80,7 @@
       "tests/shell/credentialStore.test.ts",
       "tests/shell/environmentStore.test.ts",
       "tests/shell/environmentHandlers.test.ts",
+      "tests/shell/redirectWatch.test.ts",
       "tests/shell/ssoSessions.test.ts",
       "tests/shell/handlers/signIn.test.ts",
       "tests/ui/environmentForm.test.ts",

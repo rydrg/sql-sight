@@ -5,6 +5,10 @@
 - Create Report checks the name of the personal folder before it writes, so it cannot write outside its own folder.
 - Create Report asks the user to sign in again when BI Publisher answers with a login page. Before, this could look like a success.
 - Create Report sends nothing more after Cancel, also while it waits for BI Publisher to delete an old file.
+- With SSO, two queries at the same time no longer get each other's error message.
+- Signing out, or removing an environment, while the sign-in window is open no longer brings the session back.
+- With SSO, a tenant address with its own port works.
+- A frame inside a login page that goes to an address that is not allowed is stopped, and the sign-in goes on.
 - A report path with `..`, an empty part or a backslash is refused with each sign-in method.
 
 ## 0.5.1
