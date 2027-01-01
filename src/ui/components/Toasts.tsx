@@ -1,4 +1,6 @@
-import { Link, ProgressBar, Toast, ToastBody, ToastTitle, ToastTrigger, Toaster, useToastController } from "@fluentui/react-components";
+import { Link } from "@fluentui/react-link";
+import { ProgressBar } from "@fluentui/react-progress";
+import { Toast, ToastBody, ToastTitle, ToastTrigger, Toaster, useToastController } from "@fluentui/react-toast";
 import { createContext, useCallback, useContext, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import { durationMs, intentOf, MAX_TOASTS, progressAnnouncement, titleOf, toastKey } from "../logic/toasts";

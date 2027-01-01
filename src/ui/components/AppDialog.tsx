@@ -1,4 +1,4 @@
-import { Dialog, DialogSurface } from "@fluentui/react-components";
+import { Dialog, DialogSurface } from "@fluentui/react-dialog";
 import { useEffect, useId } from "react";
 import type { KeyboardEvent, ReactNode, RefObject } from "react";
 import { useReturnFocus } from "../useReturnFocus";

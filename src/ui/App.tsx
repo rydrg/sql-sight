@@ -66,7 +66,7 @@ import { useRunner } from "./useRunner";
 import type { RunLimits } from "./useRunner";
 import { useAppTheme } from "./useAppTheme";
 import { NARROW, useMedia } from "./useMedia";
-import { FluentProvider } from "@fluentui/react-components";
+import { FluentProvider } from "@fluentui/react-provider";
 import { FocusHomeContext, isDialogOpen } from "./useReturnFocus";
 import { focusRegion, moveToRegion } from "./focusRegion";
 import { environmentOptionLabel } from "./logic/environmentForm";

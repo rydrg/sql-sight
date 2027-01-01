@@ -1,4 +1,4 @@
-import { Menu, MenuItem, MenuList, MenuPopover } from "@fluentui/react-components";
+import { Menu, MenuItem, MenuList, MenuPopover } from "@fluentui/react-menu";
 import { useEffect, useMemo } from "react";
 import { useReturnFocus } from "../useReturnFocus";
 

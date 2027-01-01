@@ -1,5 +1,5 @@
-import { teamsHighContrastTheme, webDarkTheme, webLightTheme } from "@fluentui/react-components";
-import type { Theme } from "@fluentui/react-components";
+import { teamsHighContrastTheme, webDarkTheme, webLightTheme } from "@fluentui/react-theme";
+import type { Theme } from "@fluentui/react-theme";
 import type { ThemeBase, ThemeFile } from "../../core/themes/theme";
 
 const BASES: Readonly<Record<ThemeBase, Theme>> = {

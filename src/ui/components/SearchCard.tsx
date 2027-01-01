@@ -1,4 +1,7 @@
-import { Button, Checkbox, Input, Tab, TabList } from "@fluentui/react-components";
+import { Button } from "@fluentui/react-button";
+import { Checkbox } from "@fluentui/react-checkbox";
+import { Input } from "@fluentui/react-input";
+import { Tab, TabList } from "@fluentui/react-tabs";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
 import type { EditorSearch } from "../editorSearch";
