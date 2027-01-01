@@ -2102,19 +2102,12 @@ input[type="text"] {
   margin-top: 24px;
 }
 
-/* The rows of the last run, while a new run is going or after it failed. */
+/* The rows of the last run. */
 .results-shown {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 0;
-}
-.results-shown.is-previous .grid-scroll {
-  opacity: 0.6;
-}
-.previous-result {
-  padding-bottom: 0;
-  font-weight: 600;
 }
 /* The edge of a field must be visible: 3:1 */
 .select,

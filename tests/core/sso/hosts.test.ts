@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { judgeSignInUrl, tenantHost, sameServer } from "../../../src/core/sso/hosts";
+import { isAfterSignIn, judgeSignInUrl, tenantHost, sameServer } from "../../../src/core/sso/hosts";
 
 describe("tenantHost", () => {
   it("is the lower-case host of an https address", () => {
@@ -43,5 +43,19 @@ describe("sameServer", () => {
   });
   it("never matches two unreadable addresses", () => {
     expect(sameServer("x", "x")).toBe(false);
+  });
+});
+
+describe("a page after signing in", () => {
+  it.each([
+    ["https://tenant.example.com/xmlpserver/servlet/home", true],
+    ["https://TENANT.example.com/fscmUI/faces/FuseWelcome", true],
+    ["https://tenant.example.com/xmlpserver/login.jsp", false],
+    ["https://tenant.example.com/oam/server/sign-in", false],
+    ["https://tenant.example.com/cloudgate/v1/oauth2/callback", false],
+    ["https://idp.example.com/home", false],
+    ["", false],
+  ])("%s: %s", (url, wanted) => {
+    expect(isAfterSignIn(url, "tenant.example.com")).toBe(wanted);
   });
 });

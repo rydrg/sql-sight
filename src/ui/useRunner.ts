@@ -27,8 +27,8 @@ function reduceRuns(runs: Runs, action: RunsAction): Runs {
 
 export interface Runner {
   readonly runs: Runs;
-  /** `limits` replace the settings' row limit and timeout for this one run. */
-  readonly run: (docId: string, environment: RunEnvironment, sql: string, binds: Readonly<Record<string, BindValue>>, limits?: RunLimits) => Promise<void>;
+  /** `limits` replace the settings' row limit and timeout for this one run. Resolves to the kind of failure, or null. */
+  readonly run: (docId: string, environment: RunEnvironment, sql: string, binds: Readonly<Record<string, BindValue>>, limits?: RunLimits) => Promise<string | null>;
   /** Ask the shell to stop this tab's running query. */
   readonly stop: (docId: string) => void;
   /** Forget a tab's run (when the tab closes), stopping it first if it is still running. */
@@ -46,7 +46,7 @@ export function useRunner(): Runner {
 
   const run = useCallback<Runner["run"]>(
     async (docId, environment, sql, binds, limits) => {
-      if (latest.current[docId]?.status === "running") return;
+      if (latest.current[docId]?.status === "running") return null;
       const requestId = crypto.randomUUID();
       dispatch({ docId, event: { type: "start", requestId, environment: { id: environment.id, name: environment.name, type: environment.type }, nowMs: Date.now() } });
       const answer = await client.runQuery({ requestId, environmentId: environment.id, tabId: docId, sql, binds, ...(limits?.rowLimit === undefined ? {} : { rowLimit: limits.rowLimit }), ...(limits?.timeoutSeconds === undefined ? {} : { timeoutSeconds: limits.timeoutSeconds }) });
@@ -57,6 +57,7 @@ export function useRunner(): Runner {
           : { type: "fail", requestId, kind: answer.error.kind, message: answer.error.message },
       });
       if (answer.ok && answer.value.droppedResults.length > 0) dispatch({ dropped: answer.value.droppedResults });
+      return answer.ok ? null : answer.error.kind;
     },
     [client],
   );

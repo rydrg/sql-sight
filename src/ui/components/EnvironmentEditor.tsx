@@ -263,7 +263,7 @@ export function EnvironmentEditor({ environment, onChanged, onSaved, onDeleted, 
               {saved !== null ? (
                 <>
                   Status: {SIGN_IN_TEXT[signIn.stateOf(saved.id) ?? "signed_out"]}.{" "}
-                  <button
+                  {(signIn.stateOf(saved.id) ?? "expired") === "expired" ? <button
                     type="button"
                     className="link"
                     disabled={working}
@@ -273,8 +273,8 @@ export function EnvironmentEditor({ environment, onChanged, onSaved, onDeleted, 
                       });
                     }}
                   >
-                    {signIn.stateOf(saved.id) === null ? "Sign in" : "Sign in again"}
-                  </button>
+                    Sign in
+                  </button> : null}
                   {signIn.stateOf(saved.id) !== null ? (
                     <>
                       {" "}
@@ -320,7 +320,7 @@ export function EnvironmentEditor({ environment, onChanged, onSaved, onDeleted, 
           </div>
         </div>
         )}
-        {field("reportPath", "Proxy report path (required)", text("reportPath", { placeholder: "/Custom/Folder/Report.xdo" }))}
+        {field("reportPath", "Proxy report path (required)", text("reportPath", { placeholder: "/Custom/Folder/Report.xdo" }), "Shared Folders: /Custom/Folder/Report.xdo. My Folders: /~user.name/Folder/Report.xdo.")}
 
         <div className="dialog-test">
           {busy === "testing" ? (

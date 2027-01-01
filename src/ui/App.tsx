@@ -50,6 +50,7 @@ import { selectStatement } from "./logic/metadata";
 import { openedMessage, schemaTables, withTimeout } from "./logic/assistant";
 import { providerById } from "../core/assistant/assistant";
 import { useClient } from "./clientContext";
+import type { EnvironmentSummary } from "../core/ipc/contracts";
 import { AskAiDialog } from "./components/AskAiDialog";
 import { useAssistant } from "./useAssistant";
 import { useSignIn } from "./useSignIn";
@@ -183,16 +184,35 @@ export function App() {
   const activeView = savedView?.resultId === activeResultId ? savedView : freshView(activeResultId);
   const canRun = activeEnvironment !== null && active !== undefined && active.text.trim() !== "";
 
-  /** Start a run with the limits set from the pills (if any), then forget those limits: they are for one run. */
-  const runWithLimits = async (tabId: string, environment: RunEnvironment, sql: string, binds: Parameters<typeof runner.run>[3]): Promise<void> => {
+  /** The question to sign in through the browser before a query can run, or null. */
+  const [signInQuestion, setSignInQuestion] = useState<{ readonly environment: EnvironmentSummary; readonly ended: boolean; readonly run: () => void } | null>(null);
+  /**
+   * Run a query. With browser sign-in, ask to sign in when that is necessary, and only then. After signing in
+   * the query runs once: if it is refused again, the message says so, and no second window opens.
+   */
+  const runOn = async (tabId: string, environment: EnvironmentSummary, sql: string, binds: Parameters<typeof runner.run>[3]): Promise<void> => {
     const limits = limitOverrides[tabId];
+    const ask = (ended: boolean): void => {
+      setSignInQuestion({ environment, ended, run: () => { void runWithLimits(tabId, environment, sql, binds, limits); } });
+    };
+    const state = signIn.stateOf(environment.id);
+    if (environment.authMode === "sso" && (state === null || state === "expired")) {
+      ask(state === "expired");
+      return;
+    }
+    const failure = await runWithLimits(tabId, environment, sql, binds, limits);
+    if (environment.authMode === "sso" && failure === "auth") ask(true);
+  };
+  /** Start a run with the limits set from the pills (if any), then forget those limits: they are for one run. */
+  const runWithLimits = async (tabId: string, environment: RunEnvironment, sql: string, binds: Parameters<typeof runner.run>[3], limits: RunLimits | undefined): Promise<string | null> => {
     const without = (current: Readonly<Record<string, RunLimits>>): Record<string, RunLimits> => Object.fromEntries(Object.entries(current).filter(([id]) => id !== tabId));
     if (limits !== undefined) {
       setLimitOverrides(without);
       setLimitsInUse((current) => ({ ...current, [tabId]: limits }));
     }
-    await runner.run(tabId, environment, sql, binds, limits);
+    const failure = await runner.run(tabId, environment, sql, binds, limits);
     if (limits !== undefined) setLimitsInUse(without);
+    return failure;
   };
   /** Set one of a tab's limits for its next run, or null to go back to the default. */
   const setOverride = (tabId: string, which: "rowLimit" | "timeoutSeconds", value: number | null): void => {
@@ -210,7 +230,7 @@ export function App() {
   const startRun = (): void => {
     if (active === undefined || activeEnvironment === null || active.text.trim() === "" || running) return;
     if (extractBindNames(active.text).length > 0) setBindPromptFor(active.id);
-    else void runWithLimits(active.id, activeEnvironment, active.text, {});
+    else void runOn(active.id, activeEnvironment, active.text, {});
   };
   // The editor's F5 key is registered once, so it calls whatever the latest render defined.
   const startRunRef = useRef(startRun);
@@ -401,13 +421,12 @@ export function App() {
     if (answer.ok) toast("ok", openedMessage(answer.value));
     else toast("error", answer.error.message);
   };
-  /** Open the browser sign-in window for the active tab's environment, then tell the person how it went. */
-  const signInActive = (): void => {
-    if (activeEnvironment === null) return;
-    void signIn.signIn(activeEnvironment.id).then((problem) => {
-      if (problem !== null) toast("error", problem);
-      else toast("info", "You are possibly signed in. Run a query to make sure.");
-    });
+  /** The person agreed to sign in: open the window, then run the query that was waiting. */
+  const signInAndRun = async (waiting: NonNullable<typeof signInQuestion>): Promise<void> => {
+    setSignInQuestion(null);
+    const problem = await signIn.signIn(waiting.environment.id);
+    if (problem === null) waiting.run();
+    else toast("error", `${problem} The query did not run.`);
   };
   // A refused query may mean the sign-in expired, so look again whenever a run ends.
   const runStatus = activeRun.status;
@@ -844,8 +863,7 @@ export function App() {
                   setSettingsSection("environments");
                   setView("settings");
                 }}
-                signInState={activeEnvironment === null ? null : signIn.stateOf(activeEnvironment.id)}
-                onSignIn={signInActive}
+
                 onRun={startRun}
                 canFormat={active.text.trim() !== ""}
                 onFormat={formatActive}
@@ -945,6 +963,22 @@ export function App() {
           }}
         />
       ) : null}
+      {signInQuestion !== null ? (
+        <ConfirmDialog
+          title={signInQuestion.ended ? "Your sign-in has ended" : "Sign in to run this query"}
+          message={[
+            signInQuestion.ended
+              ? `BI Publisher no longer accepts your browser sign-in (SSO) for "${signInQuestion.environment.name}". An organization can end a sign-in after some time. Your query was not the cause.`
+              : `You are not signed in to "${signInQuestion.environment.name}". SQL Sight keeps a browser sign-in (SSO) only while it is open.`,
+            "Sign in on your organization's login page. SQL Sight then runs the query.",
+          ]}
+          confirmLabel="Sign in and run"
+          cancelLabel="Cancel"
+          confirmIsMain
+          onCancel={() => { setSignInQuestion(null); }}
+          onConfirm={() => void signInAndRun(signInQuestion)}
+        />
+      ) : null}
       {files.overwriteFor !== null ? (
         <ConfirmDialog
           title="Replace the file on disk?"
@@ -968,7 +1002,7 @@ export function App() {
             const env = environmentOf(bindDoc.environmentId);
             setBindPromptFor(null);
             dispatch({ type: "setBinds", id: bindDoc.id, binds: fields });
-            if (env !== null) void runWithLimits(bindDoc.id, env, bindDoc.text, binds);
+            if (env !== null) void runOn(bindDoc.id, env, bindDoc.text, binds);
           }}
         />
       ) : null}

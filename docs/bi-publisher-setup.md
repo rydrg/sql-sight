@@ -144,6 +144,8 @@ The page may show an empty box for `xdo_cursor`. This is expected.
 
    Start the path at `/Custom`. Do not include `/Shared Folders`.
 
+   **A report in My Folders:** start the path with `/~` and the user name. For example, `/My Folders/SQLSight/SQLSight_Report.xdo` becomes `/~first.last/SQLSight/SQLSight_Report.xdo`. Other users cannot use a report in this folder, so each user needs their own copy.
+
 3. Select **Save and test connection**. A short message shows whether the connection works.
 
 ![The form for an environment in SQL Sight](images/settings-environment.png)
@@ -159,7 +161,9 @@ The page may show an empty box for `xdo_cursor`. This is expected.
 | Message | Solution |
 |---|---|
 | BI Publisher rejected the user name or password | Check both values. Confirm that the account has a password in Oracle Fusion itself. |
-| This account cannot run the proxy report | Complete step 5 for this user, for both the report **and** the data model. |
+| This account cannot run the proxy report | Check the path in step 7. BI Publisher gives the same answer when the report does not exist. Then complete step 5 for this user, for both the report **and** the data model. |
+| Your browser sign-in has ended | Run the query again, and select **Sign in and run**. |
+| BI Publisher could not run this query, and did not say why | Check the names of the tables and columns. The sign-in still works. |
 | BI Publisher returned an error. Check the report path and the proxy report setup | Check the path in step 7. Then check the block, the type of SQL, and the parameter in steps 2 and 3. |
 | Cannot connect to BI Publisher | Check the tenant address. Check the network, the VPN, and any corporate proxy. |
 | `ORA-00942` (table or view does not exist) | Check the name. If it is correct, the data source cannot read that table. Use a different data source, or contact the administrator. |

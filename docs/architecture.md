@@ -38,12 +38,19 @@ One report runs all queries. [Set up BI Publisher](bi-publisher-setup.md) explai
 
 | Item | Value |
 |---|---|
-| Address | `POST /xmlpserver/services/PublicReportService_v11` |
-| Protocol | SOAP 1.1, operation `runReport` |
-| Sign-in | HTTP Basic, and `userID` and `password` in the body. For SSO: the cookies of the sign-in window |
+| User name and password | `POST /xmlpserver/services/PublicReportService_v11`: SOAP 1.1, operation `runReport`, with HTTP Basic, and `userID` and `password` in the body |
+| SSO | `POST /xmlpserver/<report path>`: a form with `_xpt=1`, `_xmode=4`, `_xf=xml` and the parameter, with the cookies of the sign-in window |
 | Parameter | `query1`: the full query, as base64 with no line breaks |
 | Largest query | 23,900 bytes, because the report has a 32,000 character variable |
-| Answer | Base64 XML: `ROWSET`, then one `ROW` for each row |
+| Answer | XML: `ROWSET`, then one `ROW` for each row. In a SOAP message it is base64. |
+
+SSO does not use the SOAP service, because that service checks a user name and password in every message and ignores the signed-in session (`src/core/bip/reportAddress.ts`). The query goes in the body of the request, not in the address, so that it stays out of access logs. Redirects are not followed, and the query is never sent again:
+
+| Redirect to | Meaning |
+|---|---|
+| Another server, or a login page | The sign-in has ended. |
+| `/xmlpserver/deny.jsp` | No access to the report, or no such report. |
+| `/xmlpserver/viewer/oom.jsp` | The query failed, for example because of a wrong table name. The sign-in still works. SQL Sight reads this page with a `GET`, to find the `ORA-` line. |
 
 Facts that the parser depends on:
 
@@ -52,7 +59,7 @@ Facts that the parser depends on:
 - There are no column types. Dates come as ISO text with a time offset.
 - An empty date comes as the text `null`. The parser treats it as empty only in a column of dates.
 - With no rows, there are also no column names.
-- A database error comes as a SOAP fault with HTTP 500. SQL Sight shows the `ORA-` line only.
+- A database error comes as a SOAP fault with HTTP 500. With SSO, SQL Sight looks for it in the web page that comes instead of the data. It shows the `ORA-` line only.
 
 The row limit must not be added with a subquery around the user's SQL. That approach fails with `ORA-00918` when two columns have the same name.
 

@@ -4,7 +4,7 @@
  * checks exist so the person sees a clear message next to the right field.
  */
 
-import { buildEndpointUrl, validateReportPath } from "../../core/bip/request";
+import { buildEndpointUrl, myFoldersProblem, validateReportPath } from "../../core/bip/request";
 import type { AuthMode, EnvironmentType } from "../../core/environments/environment";
 import { sameServer } from "../../core/sso/hosts";
 import type { EnvironmentSummary, SaveEnvironmentRequest } from "../../core/ipc/contracts";
@@ -69,7 +69,7 @@ export function checkForm(form: EnvironmentForm, id?: string): FormResult {
   }
   if (reportPath === "") errors.reportPath = "Enter the proxy report path.";
   else {
-    const problem = validateReportPath(reportPath);
+    const problem = validateReportPath(reportPath) ?? myFoldersProblem(reportPath);
     if (problem !== null) errors.reportPath = problem.message;
     else if (reportPath.length > 300) errors.reportPath = "The path is too long.";
   }

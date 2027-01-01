@@ -7,6 +7,14 @@ describe("diagnostic log lines", () => {
     expect(addressShape("https://idp.example.com:8443/a")).toBe("https://idp.example.com:8443/a");
     expect(addressShape("not an address")).toBe("unreadable");
   });
+  it("hides the user name in the path of a report in My Folders", () => {
+    for (const path of ["~first.last/Team/Report.xdo", "%7Efirst.last%40example.com/Report.xdo"]) {
+      expect(addressShape(`https://tenant.example.com/xmlpserver/${path}?x=1`)).toBe("https://tenant.example.com/xmlpserver/~(hidden)");
+      // A line is cleaned a second time when it is written.
+      expect(cleanValue(addressShape(`https://tenant.example.com/xmlpserver/${path}`))).toBe('"https://tenant.example.com/xmlpserver/~(hidden)"');
+      expect(cleanValue(`failed: https://tenant.example.com/xmlpserver/${path}`)).not.toContain("first.last");
+    }
+  });
   it("strips queries from addresses inside text", () => {
     const text = cleanValue("failed to load https://idp.example.com/auth?code=SECRET&state=2 then stopped");
     expect(text).not.toContain("SECRET");

@@ -32,14 +32,19 @@ export function cleanValue(value: DiagnosticValue): string {
 
 function stripQuery(address: string): string {
   const cut = address.search(/[?#;]/);
-  return cut < 0 ? address : address.slice(0, cut);
+  return hidePersonalFolder(cut < 0 ? address : address.slice(0, cut));
+}
+
+/** A report in My Folders has the user name in its path (/~first.last/...). Leave out everything from there. */
+function hidePersonalFolder(address: string): string {
+  return address.replace(/\/(?:~|%7e).*$/i, "/~(hidden)");
 }
 
 /** The host and path of an address, with no query, fragment or user name. "unreadable" if it is not an address. */
 export function addressShape(raw: string): string {
   try {
     const url = new URL(raw);
-    return `${url.protocol}//${url.hostname}${url.port === "" ? "" : `:${url.port}`}${url.pathname}`;
+    return `${url.protocol}//${url.hostname}${url.port === "" ? "" : `:${url.port}`}${hidePersonalFolder(url.pathname)}`;
   } catch {
     return "unreadable";
   }

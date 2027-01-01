@@ -10,8 +10,8 @@ function make(outcomes: SignInOutcome[] = [{ ok: true }]) {
   let count = 0;
   let release: (() => void) | null = null;
   const sessions = createSsoSessions({
-    openWindow: (_t, partition) => {
-      log.push(`open ${partition}`);
+    openWindow: (_t, partition, resumed) => {
+      log.push(`${resumed ? "resume" : "open"} ${partition}`);
       const next = outcomes.shift() ?? { ok: true };
       return new Promise<SignInOutcome>((resolve) => {
         release = () => { resolve(next); };
@@ -50,6 +50,34 @@ describe("sso sessions", () => {
     expect(await pending).toEqual({ ok: false, kind: "failed", message: "no" });
     expect(sessions.state("env-1")).toBeNull();
     expect(log).toEqual(["open p1", "clear p1"]);
+  });
+
+  it("keeps a working session when a new sign-in window is closed early", async () => {
+    const { sessions, log, finish } = make([{ ok: true }, { ok: false, kind: "cancelled", message: "closed" }]);
+    let p = sessions.signIn(target);
+    finish();
+    await p;
+    sessions.confirm("env-1");
+    p = sessions.signIn(target);
+    finish();
+    expect(await p).toMatchObject({ ok: false, kind: "cancelled" });
+    expect(sessions.state("env-1")).toBe("signed_in");
+    expect(log).toEqual(["open p1", "open p2", "clear p2"]);
+  });
+
+  it("continues a session that worked and then ended, also after a closed window, but only until that fails", async () => {
+    const { sessions, log, finish } = make([{ ok: true }, { ok: false, kind: "cancelled", message: "closed" }, { ok: true }, { ok: true }]);
+    const signIn = async (): Promise<void> => { const p = sessions.signIn(target); finish(); await p; };
+    await signIn();
+    sessions.confirm("env-1");
+    sessions.markExpired("env-1");
+    await signIn();
+    expect(sessions.state("env-1")).toBe("expired");
+    await signIn();
+    expect(sessions.state("env-1")).toBe("unchecked");
+    sessions.markExpired("env-1");
+    await signIn();
+    expect(log).toEqual(["open p1", "resume p1", "resume p1", "open p2", "clear p1"]);
   });
 
   it("refuses a second window for the same environment while one is open", async () => {

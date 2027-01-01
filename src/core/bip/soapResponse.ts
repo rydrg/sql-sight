@@ -15,12 +15,17 @@ export interface ReportPayload {
   readonly contentType: string | null;
 }
 
-function classifyFault(text: string): BipError {
+export const NO_REPORT_ACCESS: BipError = {
+  kind: "permission",
+  message: "This account cannot run the proxy report. Check the report path, and ask an administrator for access to the report and its data model.",
+};
+
+export function classifyFault(text: string): BipError {
   if (/invalid username or password|failed to log into/i.test(text)) {
     return { kind: "auth", message: "BI Publisher rejected the user name or password." };
   }
   if (/does not have permission|not authorized|no permission/i.test(text)) {
-    return { kind: "permission", message: "This account cannot run the proxy report. Ask an administrator for access to the report and its data model." };
+    return NO_REPORT_ACCESS;
   }
   const lines = text.split(/\r?\n/).map((l) => l.trim());
   // The first ORA error is the real one; ORA-06512 lines only say where it happened.

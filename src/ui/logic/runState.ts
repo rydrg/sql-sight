@@ -29,17 +29,17 @@ export interface DoneRun {
   readonly exportable: boolean;
 }
 
-/** `previous`: the last result of the tab. It stays until a new one arrives. */
+/** Only the last run is shown: when a run starts, the rows of the one before it go. */
 export type RunState =
   | { readonly status: "idle" }
-  | { readonly status: "running"; readonly requestId: string; readonly environment: RunEnvironment; readonly startedAtMs: number; readonly previous: DoneRun | null }
+  | { readonly status: "running"; readonly requestId: string; readonly environment: RunEnvironment; readonly startedAtMs: number }
   | DoneRun
-  | { readonly status: "failed"; readonly kind: string; readonly message: string; readonly previous: DoneRun | null }
-  | { readonly status: "cancelled"; readonly previous: DoneRun | null };
+  | { readonly status: "failed"; readonly kind: string; readonly message: string }
+  | { readonly status: "cancelled" };
 
-/** The rows on the screen: of this run, or of the one before it. */
+/** The rows on the screen, if the last run gave any. */
 export function shownResult(state: RunState): DoneRun | null {
-  return state.status === "done" ? state : state.status === "idle" ? null : state.previous;
+  return state.status === "done" ? state : null;
 }
 
 export const IDLE: RunState = { status: "idle" };
@@ -55,19 +55,15 @@ export function reduceRun(state: RunState, event: RunEvent): RunState {
   switch (event.type) {
     case "start":
       // Only one run per tab at a time.
-      return state.status === "running" ? state : { status: "running", requestId: event.requestId, environment: event.environment, startedAtMs: event.nowMs, previous: shownResult(state) };
+      return state.status === "running" ? state : { status: "running", requestId: event.requestId, environment: event.environment, startedAtMs: event.nowMs };
     case "succeed":
       if (state.status !== "running" || state.requestId !== event.requestId) return state;
       return { status: "done", environment: state.environment, resultId: event.resultId, result: event.result, durationMs: event.durationMs, exportable: true };
     case "fail":
       if (state.status !== "running" || state.requestId !== event.requestId) return state;
-      return event.kind === "cancelled" ? { status: "cancelled", previous: state.previous } : { status: "failed", kind: event.kind, message: event.message, previous: state.previous };
-    case "dropped": {
-      const shown = shownResult(state);
-      if (shown === null || !shown.exportable || !event.resultIds.includes(shown.resultId)) return state;
-      const kept = { ...shown, exportable: false };
-      return state.status === "done" || state.status === "idle" ? kept : { ...state, previous: kept };
-    }
+      return event.kind === "cancelled" ? { status: "cancelled" } : { status: "failed", kind: event.kind, message: event.message };
+    case "dropped":
+      return state.status === "done" && state.exportable && event.resultIds.includes(state.resultId) ? { ...state, exportable: false } : state;
     case "clear":
       return IDLE;
   }

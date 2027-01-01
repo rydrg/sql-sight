@@ -65,23 +65,22 @@ export function validateReportPath(path: string): BipError | null {
   return null;
 }
 
+/**
+ * BI Publisher shows a personal folder as "/My Folders", but its real path starts with "/~" and the user name.
+ * Checked in the form and before a run, not when saved environments are loaded, so that an old entry still opens.
+ */
+export function myFoldersProblem(path: string): BipError | null {
+  return /^\/my folders(?:\/|$)/i.test(path)
+    ? { kind: "config", message: "Replace /My Folders with /~ and your user name. Example: /~first.last/Folder/Report.xdo." }
+    : null;
+}
+
 export interface RunReportParams {
   readonly reportPath: string;
   readonly sql: string;
   readonly username: string;
   readonly password: string;
-  /**
-   * Browser sign-in: the session cookies authenticate the call, so no password goes in the message. The service still
-   * refuses an empty user ID ("due to empty userID") and an empty password ("Password is null or empty"), so placeholders are sent;
-   * the signed-in session, not this name, decides who is running the report.
-   */
-  readonly sessionAuth?: boolean;
 }
-
-/** Sent as the user ID with a browser sign-in when the environment has no user name. */
-export const SESSION_USER_ID = "sso";
-/** Sent as the password with a browser sign-in: the service refuses an empty one, and it is not a real password. */
-export const SESSION_PASSWORD = "sso";
 
 export type RequestResult =
   | { readonly ok: true; readonly body: string }
@@ -95,14 +94,11 @@ export type RequestResult =
 export function buildRunReportRequest(p: RunReportParams): RequestResult {
   const pathError = validateReportPath(p.reportPath);
   if (pathError !== null) return { ok: false, error: pathError };
-  const session = p.sessionAuth === true;
-  if (!session) {
-    if (p.username === "" || p.password === "") {
-      return { ok: false, error: { kind: "config", message: "A user name and password are required." } };
-    }
-    if (!isValidXmlText(p.username) || !isValidXmlText(p.password)) {
-      return { ok: false, error: { kind: "config", message: "The user name or password contains a character that cannot be sent." } };
-    }
+  if (p.username === "" || p.password === "") {
+    return { ok: false, error: { kind: "config", message: "A user name and password are required." } };
+  }
+  if (!isValidXmlText(p.username) || !isValidXmlText(p.password)) {
+    return { ok: false, error: { kind: "config", message: "The user name or password contains a character that cannot be sent." } };
   }
 
   const sqlBase64 = encodeUtf8Base64(p.sql);
@@ -116,9 +112,7 @@ export function buildRunReportRequest(p: RunReportParams): RequestResult {
     `<pub:reportAbsolutePath>${escapeXml(p.reportPath)}</pub:reportAbsolutePath>` +
     "<pub:sizeOfDataChunkDownload>-1</pub:sizeOfDataChunkDownload>" +
     "</pub:reportRequest>" +
-    (session
-      ? `<pub:userID>${escapeXml(p.username.trim() === "" ? SESSION_USER_ID : p.username)}</pub:userID><pub:password>${SESSION_PASSWORD}</pub:password>`
-      : `<pub:userID>${escapeXml(p.username)}</pub:userID><pub:password>${escapeXml(p.password)}</pub:password>`) +
+    `<pub:userID>${escapeXml(p.username)}</pub:userID><pub:password>${escapeXml(p.password)}</pub:password>` +
     "</pub:runReport></soap:Body></soap:Envelope>";
   return { ok: true, body };
 }

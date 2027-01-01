@@ -25,6 +25,10 @@ export interface HttpTransportOptions {
   readonly maxBytes?: number;
   /** Where to record how each request went. It receives the host, path (no query), status and error codes, never headers or bodies. */
   readonly diagnostics?: DiagnosticSink;
+  /** Where the last redirect of an address pointed. Electron refuses a redirect by throwing, which hides the target. */
+  readonly redirectTarget?: (url: string) => string | undefined;
+  /** Which page on the same server may be read after a redirect, by its path. Default: none. It is read with GET, so the request's body is not sent again. */
+  readonly readRedirectPage?: (path: string) => boolean;
   /** Says which transport this is in the log, for example "password" or "browser". */
   readonly label?: string;
 }
@@ -35,7 +39,8 @@ function describeBody(response: HttpResponse): { readonly bodyKind: string; read
   const start = body.trimStart();
   if (/^<(?:!doctype\s+html|html)\b/i.test(start)) {
     const title = /<title[^>]*>([^<]{0,120})<\/title>/i.exec(body);
-    return { bodyKind: "html", pageTitle: title?.[1]?.trim() ?? "-", oracleCodes: "-" };
+    const codes = oracleCodes(bodyText(response, MAX_PAGE_BYTES));
+    return { bodyKind: "html", pageTitle: title?.[1]?.trim() ?? "-", oracleCodes: codes.length === 0 ? "-" : codes.slice(0, 5).join(" ") };
   }
   if (start.startsWith("<")) {
     // Only the ORA codes of an error reply. The error text itself can quote a value from a row.
@@ -44,6 +49,19 @@ function describeBody(response: HttpResponse): { readonly bodyKind: string; read
   }
   return { bodyKind: start === "" ? "empty" : "text", pageTitle: "-", oracleCodes: "-" };
 }
+
+/** The path a redirect pointed to, when it stayed on the same server. */
+function redirectPathOf(target: string | undefined, from: string): { readonly redirectPath?: string } {
+  if (target === undefined) return {};
+  try {
+    const to = new URL(target, from);
+    return to.origin === new URL(from).origin ? { redirectPath: to.pathname } : {};
+  } catch {
+    return {};
+  }
+}
+
+const MAX_PAGE_BYTES = 1024 * 1024;
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -93,6 +111,19 @@ export function createHttpTransport(options: HttpTransportOptions = {}): HttpTra
   const maxBytes = options.maxBytes ?? MAX_RESPONSE_BYTES;
   const log = options.diagnostics ?? NO_DIAGNOSTICS;
   const label = options.label ?? "default";
+  /** The text of a page that explains a failure. Empty when it cannot be read: the failure itself is known already. */
+  const readPage = async (url: string, signal: AbortSignal): Promise<string> => {
+    try {
+      const response = await fetchImpl(url, { method: "GET", redirect: "manual", signal, cache: "no-store", credentials: options.credentials ?? "omit" });
+      const body = await readCapped(response, MAX_PAGE_BYTES);
+      log("http.error-page", { transport: label, status: response.status, bytes: body.length, ...describeBody({ status: response.status, body }) });
+      return bodyText({ status: response.status, body });
+    } catch (error) {
+      if (signal.aborted) throw error;
+      log("http.error", { transport: label, stage: "error-page", ...describeError(error) });
+      return "";
+    }
+  };
   return {
     async post(request: HttpRequest): Promise<HttpResponse> {
       if (!isAllowedUrl(request.url)) {
@@ -116,8 +147,11 @@ export function createHttpTransport(options: HttpTransportOptions = {}): HttpTra
         // Electron refuses a redirect it was told not to follow by throwing, instead of returning the 3xx answer.
         // Report it as the redirect it was (nothing was followed), so callers can tell it from a network failure.
         if (error instanceof Error && /redirect was cancelled/i.test(error.message)) {
-          log("http.redirect", { transport: label, note: "the server answered with a redirect, which is never followed", ms: Date.now() - started });
-          return { status: 302, body: "" };
+          const target = options.redirectTarget?.(request.url);
+          log("http.redirect", { transport: label, note: "the server answered with a redirect, which is never followed", target: target === undefined ? "-" : addressShape(target), ms: Date.now() - started });
+          const redirect = redirectPathOf(target, request.url);
+          const page = target !== undefined && redirect.redirectPath !== undefined && options.readRedirectPage?.(redirect.redirectPath) === true ? await readPage(new URL(target, request.url).href, request.signal) : "";
+          return { status: 302, body: page, ...redirect };
         }
         log("http.error", { transport: label, stage: "send", ms: Date.now() - started, ...describeError(error) });
         throw error;

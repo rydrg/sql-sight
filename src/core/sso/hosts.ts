@@ -27,6 +27,16 @@ export function sameServer(a: string, b: string): boolean {
   }
 }
 
+/** Is this a page that people see only after signing in: a page of the tenant that is not a login page? */
+export function isAfterSignIn(rawUrl: string, tenant: string): boolean {
+  try {
+    const url = new URL(rawUrl);
+    return url.hostname.toLowerCase() === tenant && !/log-?in|sign-?in|oauth|saml/i.test(url.pathname);
+  } catch {
+    return false;
+  }
+}
+
 export interface Verdict {
   readonly allowed: boolean;
   /** The host that was refused, for the message to the person. Null when allowed or unreadable. */

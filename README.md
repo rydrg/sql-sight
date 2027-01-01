@@ -68,7 +68,8 @@ See [SECURITY.md](.github/SECURITY.md) for additional details and instructions o
 
 ## Known limits
 
-- Browser sign-in (SSO) is implemented, but is currently not tested. Username and password sign-in is tested. Users who can test SSO on a tenant are encouraged to share feedback in [Issues](https://github.com/rydrg/sql-sight/issues).
+- Browser sign-in (SSO) is tested on one tenant. Users who can test it on another tenant are encouraged to share feedback in [Issues](https://github.com/rydrg/sql-sight/issues).
+- With browser sign-in (SSO), BI Publisher does not pass on the Oracle error of a query that fails. SQL Sight can then only say that the query did not run.
 - SQL Sight does not support corporate proxies that require separate proxy authentication credentials.
 - A result set is limited to approximately 64 MB of report data. For larger results, select fewer columns or rows.
 - When a query returns zero rows, SQL Sight cannot display column names because BI Publisher does not return them.

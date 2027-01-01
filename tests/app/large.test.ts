@@ -34,7 +34,7 @@ const longest = async (): Promise<number> => Number(await app.inMain("return glo
 const run = async (sql: string, shows: string): Promise<void> => {
   await app.type(sql);
   await app.press("F5");
-  await app.see(`document.querySelector('.results-head')?.innerText.includes(${JSON.stringify(shows)}) === true && document.querySelector('.is-previous') === null`, 60_000);
+  await app.see(`document.querySelector('.results-head')?.innerText.includes(${JSON.stringify(shows)}) === true`, 60_000);
 };
 
 describe("a large result", () => {
@@ -57,12 +57,11 @@ describe("a large result", () => {
     expect(statSync(path).size).toBeGreaterThan(500_000);
   });
 
-  it("keeps the older result, and says why, when a reply is too large", async () => {
+  it("says why there is no result when a reply is too large", async () => {
     await app.type("select * from rows_300000 wide");
     await app.press("F5");
     await app.seeText(".results", "The result is too large for SQL Sight. Select fewer columns, or lower the row limit.", 60_000);
-    await app.seeText(".results", "Previous result");
-    await app.seeText(".results-head", "50,000 rows");
+    await app.see("document.querySelector('.results-head') === null");
   });
 
   it("gives the memory back when a small result takes its place", async () => {

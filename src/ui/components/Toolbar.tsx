@@ -1,4 +1,4 @@
-import type { EnvironmentSummary, SignInState } from "../../core/ipc/contracts";
+import type { EnvironmentSummary } from "../../core/ipc/contracts";
 import { environmentOptionLabel } from "../logic/environmentForm";
 import { isProd, runButtonLabel } from "../logic/environmentLabels";
 import { ROW_LIMIT_RANGE, TIMEOUT_SECONDS_RANGE } from "../../core/preferences/preferences";
@@ -15,9 +15,6 @@ interface Props {
   readonly canRun: boolean;
   readonly onSelect: (environmentId: string | null) => void;
   readonly onAddEnvironment: () => void;
-  /** Browser sign-in state of the selected environment; null when signed out. */
-  readonly signInState: SignInState | null;
-  readonly onSignIn: () => void;
   readonly onRun: () => void;
   readonly canFormat: boolean;
   readonly onFormat: () => void;
@@ -39,7 +36,7 @@ interface Props {
   readonly limitAsked: { readonly limit: "rowLimit" | "timeoutSeconds"; readonly at: number };
 }
 
-export function Toolbar({ environments, selected, running, canRun, onSelect, onAddEnvironment, signInState, onSignIn, onRun, canFormat, onFormat, onStop, rowLimit, timeoutSeconds, rowLimitOverride, timeoutOverride, onRowLimitOverride, onTimeoutOverride, onAskAi, providerName, onPasteInList, onExpandStar, limitAsked }: Props) {
+export function Toolbar({ environments, selected, running, canRun, onSelect, onAddEnvironment, onRun, canFormat, onFormat, onStop, rowLimit, timeoutSeconds, rowLimitOverride, timeoutOverride, onRowLimitOverride, onTimeoutOverride, onAskAi, providerName, onPasteInList, onExpandStar, limitAsked }: Props) {
   const type = selected?.type ?? null;
   const prod = isProd(type);
   const narrow = useMedia(NARROW);
@@ -69,17 +66,7 @@ export function Toolbar({ environments, selected, running, canRun, onSelect, onA
           </select>
         </label>
       )}
-      {selected?.authMode === "sso" ? (
-        <button
-          type="button"
-          className={`btn${signInState === "signed_in" ? "" : " btn-accent"}`}
-          disabled={running}
-          title={signInState === "signed_in" ? "Signed in. Click to sign in again." : signInState === "unchecked" ? "SQL Sight does not know yet if the sign-in works. Run a query to make sure." : "Open the sign-in window"}
-          onClick={onSignIn}
-        >
-          {signInState === "signed_in" ? "Signed in" : signInState === "unchecked" ? "Sign-in not checked" : signInState === "expired" ? "Sign in again" : "Sign in"}
-        </button>
-      ) : null}
+
       <button
         type="button"
         className={`btn ${running ? "btn-stop" : prod ? "btn-prod" : "btn-primary"}`}
