@@ -11,8 +11,8 @@
 import { significantTokens, tokenize } from "./tokenizer";
 import type { Token } from "./tokenizer";
 
-/** The proxy report takes the SQL as base64 in a 32000-character parameter (about 24 KB of SQL). */
-export const MAX_SQL_BYTES = 23_900;
+/** The report takes the SQL in up to nine pieces of 24,000 bytes (bip/request.ts). The rest is room for the row limit. */
+export const MAX_SQL_BYTES = 200_000;
 
 export type ValidationCode =
   | "empty"

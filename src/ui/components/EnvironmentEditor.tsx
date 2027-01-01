@@ -1,9 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { EnvironmentSummary } from "../../core/ipc/contracts";
+import { AUTH_MODE_NAMES, AUTH_MODES, usesPassword } from "../../core/environments/environment";
 import { useClient } from "../clientContext";
+import { CreateReportDialog } from "./CreateReportDialog";
+import type { ReportPlace } from "./CreateReportDialog";
 import type { SignInApi } from "../useSignIn";
 import { useToast } from "./Toasts";
-import { checkForm, EMPTY_FORM, formFromEnvironment, isChanged, losesPassword, testBlocker } from "../logic/environmentForm";
+import { checkForm, createdMessage, EMPTY_FORM, formFromEnvironment, isChanged, losesPassword, testBlocker, testedMessage } from "../logic/environmentForm";
 import type { EnvironmentForm, FormErrors, FormField } from "../logic/environmentForm";
 
 interface Props {
@@ -38,6 +41,7 @@ export function EnvironmentEditor({ environment, onChanged, onSaved, onDeleted, 
   const [notice, setNotice] = useState<Notice>(null);
   const [busy, setBusy] = useState<"saving" | "testing" | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [askCreate, setAskCreate] = useState(false);
   const testId = useRef<string | null>(null);
   const firstField = useRef<HTMLInputElement>(null);
 
@@ -59,8 +63,8 @@ export function EnvironmentEditor({ environment, onChanged, onSaved, onDeleted, 
   };
 
   /** Save the settings, then the password if one was typed. Returns the saved environment, or null after showing why not. */
-  async function persist(): Promise<EnvironmentSummary | null> {
-    const checked = checkForm(form, saved?.id);
+  async function persist(noReportYet = false): Promise<EnvironmentSummary | null> {
+    const checked = checkForm(form, saved?.id, noReportYet);
     if (!checked.ok) {
       setErrors(checked.errors);
       const first = FORM_FIELDS.find((key) => checked.errors[key] !== undefined);
@@ -78,7 +82,7 @@ export function EnvironmentEditor({ environment, onChanged, onSaved, onDeleted, 
       current = answer.value.environment;
     }
     if (current === null) return null;
-    if (form.authMode === "password" && form.password !== "") {
+    if (usesPassword(form.authMode) && form.password !== "") {
       const stored = await client.setPassword({ environmentId: current.id, password: form.password });
       // The password field is emptied either way, so it is not left sitting in the window.
       setForm((f) => ({ ...f, password: "" }));
@@ -103,7 +107,7 @@ export function EnvironmentEditor({ environment, onChanged, onSaved, onDeleted, 
     setBusy(null);
     if (result !== null) {
       setNotice(null);
-      if (removed && result.authMode === "password" && !result.hasPassword) toast("info", `Environment "${result.name}" saved. The tenant address changed, so the saved password was removed. Enter the password again before you run a query.`);
+      if (removed && usesPassword(result.authMode) && !result.hasPassword) toast("info", `Environment "${result.name}" saved. The tenant address changed, so the saved password was removed. Enter the password again before you run a query.`);
       else toast("ok", `Environment "${result.name}" saved.`);
       onSaved(result);
     }
@@ -117,17 +121,7 @@ export function EnvironmentEditor({ environment, onChanged, onSaved, onDeleted, 
       setBusy(null);
       return;
     }
-    // Browser sign-in: open the window first when nobody is signed in yet.
-    if (current.authMode === "sso" && (signIn.stateOf(current.id) ?? "expired") === "expired") {
-      setBusy("testing");
-      setNotice({ kind: "info", text: "Waiting for the sign-in window to finish…" });
-      const problem = await signIn.signIn(current.id);
-      if (problem !== null) {
-        setBusy(null);
-        setNotice({ kind: "error", text: problem });
-        return;
-      }
-    }
+    if (!(await signedIn(current))) return;
     const requestId = crypto.randomUUID();
     testId.current = requestId;
     setBusy("testing");
@@ -136,8 +130,49 @@ export function EnvironmentEditor({ environment, onChanged, onSaved, onDeleted, 
     testId.current = null;
     setBusy(null);
     setNotice(null);
-    if (answer.ok) toast("ok", `Connection to "${current.name}" works (${(answer.value.durationMs / 1000).toFixed(1)} s). The settings and password are saved.`);
-    else toast("error", `Connection to "${current.name}" failed: ${answer.error.message}`);
+    if (answer.ok) toast("ok", testedMessage(current.name, { ok: true, durationMs: answer.value.durationMs }));
+    else toast("error", testedMessage(current.name, { ok: false, message: answer.error.message }));
+  }
+
+  /** Browser sign-in: open the window first when nobody is signed in yet. False after showing why it did not work. */
+  async function signedIn(current: EnvironmentSummary): Promise<boolean> {
+    if (current.authMode !== "sso" || (signIn.stateOf(current.id) ?? "expired") !== "expired") return true;
+    setBusy("testing");
+    setNotice({ kind: "info", text: "Waiting for the sign-in window to finish…" });
+    const problem = await signIn.signIn(current.id);
+    if (problem === null) return true;
+    setBusy(null);
+    setNotice({ kind: "error", text: problem });
+    return false;
+  }
+
+  /** Save, sign in if necessary, and create the report. Its path goes into the form, and Save keeps it. */
+  async function onCreateReport(place: ReportPlace): Promise<void> {
+    setAskCreate(false);
+    setBusy("saving");
+    const current = await persist(true);
+    if (current === null) {
+      setBusy(null);
+      return;
+    }
+    if (!(await signedIn(current))) return;
+    const requestId = crypto.randomUUID();
+    testId.current = requestId;
+    setBusy("testing");
+    setNotice({ kind: "info", text: "Creating the report in BI Publisher…" });
+    const answer = await client.publishReport({ requestId, environmentId: current.id, place });
+    testId.current = null;
+    setBusy(null);
+    setNotice(null);
+    await signIn.refresh();
+    if (!answer.ok) {
+      toast("error", createdMessage({ ok: false, message: answer.error.message }));
+      return;
+    }
+    const { reportPath } = answer.value;
+    setForm((f) => ({ ...f, reportPath }));
+    setErrors({});
+    toast("ok", createdMessage({ ok: true, reportPath, savedPath: current.reportPath }));
   }
 
   function onCancelTest(): void {
@@ -169,9 +204,11 @@ export function EnvironmentEditor({ environment, onChanged, onSaved, onDeleted, 
   }
 
   const blocker = testBlocker(form, saved, saved?.id);
+  const createBlocker = testBlocker(form, saved, saved?.id, true);
+  const canCreate = form.authMode !== "password";
   const movedServer = losesPassword(form, saved);
   const working = busy !== null;
-  const field = (key: FormField, label: string, input: React.ReactNode, hint?: string) => (
+  const field = (key: FormField, label: string, input: React.ReactNode, hint?: React.ReactNode) => (
     <div className="form-field">
       <label htmlFor={`${ids}-${key}`}>{label}</label>
       {input}
@@ -211,7 +248,7 @@ export function EnvironmentEditor({ environment, onChanged, onSaved, onDeleted, 
           {field("name", "Name (required)", text("name"))}
           {field(
             "type",
-            "Type (required)",
+            "Environment Type (required)",
             <select
               id={`${ids}-type`}
               className="select"
@@ -225,12 +262,13 @@ export function EnvironmentEditor({ environment, onChanged, onSaved, onDeleted, 
             >
               <option value="">Choose…</option>
               <option value="dev">Dev</option>
-              <option value="test">Test</option>
+              {/* Only for an environment that was saved with it in an earlier version. */}
+              {saved?.type === "test" ? <option value="test">Test</option> : null}
               <option value="prod">Prod</option>
             </select>,
           )}
         </div>
-        {field("tenantUrl", "Tenant address (required)", text("tenantUrl", { placeholder: "https://your-tenant.example.com" }))}
+        {field("tenantUrl", "Tenant (required)", text("tenantUrl", { placeholder: "https://your-tenant.example.com" }))}
         <div className="form-field">
           <label htmlFor={`${ids}-authMode`}>Sign-in method</label>
           <select
@@ -239,15 +277,18 @@ export function EnvironmentEditor({ environment, onChanged, onSaved, onDeleted, 
             value={form.authMode}
             disabled={working}
             onChange={(e) => {
-              set("authMode", e.target.value === "sso" ? "sso" : "password");
+              set("authMode", AUTH_MODES.find((mode) => mode === e.target.value) ?? "basic");
             }}
           >
-            <option value="password">User name and password</option>
-            <option value="sso">Browser sign-in (SSO)</option>
+            {AUTH_MODES.map((mode) => (
+              <option key={mode} value={mode}>
+                {AUTH_MODE_NAMES[mode]}
+              </option>
+            ))}
           </select>
         </div>
-        {form.authMode === "password" ? (
-          <p className="field-hint">
+        {usesPassword(form.authMode) ? (
+          <p className="field-hint form-note">
             SQL Sight keeps the password in Windows Credential Manager, not in a file.{" "}
             {saved?.hasPassword === true ? (
               <button type="button" className="link" disabled={working} onClick={() => void onClearPassword()}>
@@ -258,7 +299,7 @@ export function EnvironmentEditor({ environment, onChanged, onSaved, onDeleted, 
         ) : null}
         {form.authMode === "sso" ? (
           <>
-            <p className="field-hint">
+            <p className="field-hint form-note">
               {saved === null ? "Save the environment, then sign in here." : null}
               {saved !== null ? (
                 <>
@@ -298,7 +339,7 @@ export function EnvironmentEditor({ environment, onChanged, onSaved, onDeleted, 
         <div className="form-grid">
           {field("username", "User name (required)", text("username"))}
           <div className="form-field">
-            <label htmlFor={`${ids}-password`}>Password</label>
+            <label htmlFor={`${ids}-password`}>Password (required)</label>
             <input
               id={`${ids}-password`}
               className="input"
@@ -320,12 +361,29 @@ export function EnvironmentEditor({ environment, onChanged, onSaved, onDeleted, 
           </div>
         </div>
         )}
-        {field("reportPath", "Proxy report path (required)", text("reportPath", { placeholder: "/Custom/Folder/Report.xdo" }), "Shared Folders: /Custom/Folder/Report.xdo. My Folders: /~user.name/Folder/Report.xdo.")}
+        {field(
+          "reportPath",
+          "Proxy report path (required)",
+          <div className="path-row">
+            {text("reportPath", { placeholder: "/Custom/Folder/Report.xdo" })}
+            {canCreate ? (
+              // Not "disabled" while it works: the closed dialog gives the focus back to this button.
+              <button type="button" className="btn" disabled={createBlocker !== null} aria-disabled={working} title={createBlocker ?? undefined} onClick={() => { if (!working) setAskCreate(true); }}>
+                Create Report…
+              </button>
+            ) : null}
+          </div>,
+          <>
+            {canCreate ? "Use Create Report to add the report to BI Publisher. " : ""}
+            If you already have a report in the instance, please mention the full path above. Examples include /Custom/Folder/Report.xdo (if the report is stored in Shared Folders) or /~user.name/Folder/Report.xdo (if the report is in My Folders).
+          </>,
+        )}
+        {askCreate && form.type !== "" ? <CreateReportDialog environmentName={form.name.trim()} environmentType={form.type} tenantUrl={form.tenantUrl.trim()} username={usesPassword(form.authMode) ? form.username.trim() : ""} onCancel={() => { setAskCreate(false); }} onCreate={(place) => void onCreateReport(place)} /> : null}
 
         <div className="dialog-test">
           {busy === "testing" ? (
             <button type="button" className="btn" onClick={onCancelTest}>
-              Cancel test
+              Cancel
             </button>
           ) : (
             <button type="button" className="btn" disabled={working || blocker !== null} title={blocker ?? undefined} onClick={() => void onTest()}>

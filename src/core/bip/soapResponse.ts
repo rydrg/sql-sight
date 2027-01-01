@@ -24,15 +24,18 @@ export function classifyFault(text: string): BipError {
   if (/invalid username or password|failed to log into/i.test(text)) {
     return { kind: "auth", message: "BI Publisher rejected the user name or password." };
   }
-  if (/does not have permission|not authorized|no permission/i.test(text)) {
+  if (/InvalidSecurity|FailedAuthentication|security token/i.test(text)) {
+    return { kind: "auth", message: "BI Publisher did not accept this sign-in. Check the user name and password. If they are correct, choose Basic Auth (legacy) in Settings, then Environments." };
+  }
+  if (/does not have (?:the )?(?:permission|access)|not authorized|no permission|access ?denied|report definition not found/i.test(text)) {
     return NO_REPORT_ACCESS;
   }
   const lines = text.split(/\r?\n/).map((l) => l.trim());
-  // The first ORA error is the real one; ORA-06512 lines only say where it happened.
+  // The first ORA error is the real one. ORA-06512 only says where it happened, and ORA-19202 only that it was found while rows were read.
   for (const line of lines) {
     const m = /ORA-(\d{5})/.exec(line);
-    if (m !== null && m[1] !== "06512") {
-      return { kind: "database", code: `ORA-${m[1] ?? ""}`, message: line.slice(0, 400) };
+    if (m !== null && m[1] !== "06512" && m[1] !== "19202") {
+      return { kind: "database", code: `ORA-${m[1] ?? ""}`, message: line.slice(m.index).slice(0, 400) };
     }
   }
   return { kind: "fault", message: "BI Publisher returned an error. Check the report path and the proxy report setup." };

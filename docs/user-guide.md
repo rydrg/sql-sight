@@ -49,7 +49,7 @@ An environment is one tenant with one sign-in. Each tab has its own environment,
 
 **Sign-in methods:**
 
-- **User name and password.** SQL Sight stores the password in Windows Credential Manager. If the server in the tenant address changes, SQL Sight deletes the saved password, so that it is never sent to a different server.
+- **Basic Auth** and **Basic Auth (legacy).** Both use a user name and password. They differ only in the BI Publisher service they call: the legacy one will be removed when Basic Auth is proven. SQL Sight stores the password in Windows Credential Manager. If the server in the tenant address changes, SQL Sight deletes the saved password, so that it is never sent to a different server.
 - **Browser sign-in (SSO).** SQL Sight asks the user to sign in when a query runs and there is no sign-in, or when the sign-in has ended. Select **Sign in and run**: the organization's login page opens in a separate window, and then the query runs. SQL Sight never opens this window without asking. The sign-in is kept in memory only, so users must sign in again after a restart.
 
 **Duplicate or delete an environment:** right-click it in the list. **Delete all environments…** also deletes all passwords that SQL Sight saved, including those of other copies on the same computer.

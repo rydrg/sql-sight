@@ -15,7 +15,7 @@ Often, running a query against the BI Publisher data model requires users to spi
 ## What it does
 
 - **Runs `SELECT` only.** SQL Sight refuses every statement that can modify data before sending anything to the tenant.
-- **Works with multiple tenants.** Each tab maintains its own environment (Dev, Test, or Prod). Prod environments are always marked in red.
+- **Works with multiple tenants.** Each tab maintains its own environment (Dev or Prod). Prod environments are always marked in red.
 - **Assists with query writing.** Includes tabs, autocomplete, Format, bind variables, Find and Replace, Paste as IN List, and Expand `*` to columns.
 - **Displays tables and columns.** Users can search the tables and views of a tenant and preview them with a single click.
 - **Displays and exports results.** Results can be sorted, filtered, copied, and exported to CSV or XLSX.
@@ -69,7 +69,7 @@ See [SECURITY.md](.github/SECURITY.md) for additional details and instructions o
 ## Known limits
 
 - Browser sign-in (SSO) is tested on one tenant. Users who can test it on another tenant are encouraged to share feedback in [Issues](https://github.com/rydrg/sql-sight/issues).
-- With browser sign-in (SSO), BI Publisher does not pass on the Oracle error of a query that fails. SQL Sight can then only say that the query did not run.
+- With browser sign-in (SSO) and a report from an earlier version, Oracle errors are not shown. Create the report again to see them.
 - SQL Sight does not support corporate proxies that require separate proxy authentication credentials.
 - A result set is limited to approximately 64 MB of report data. For larger results, select fewer columns or rows.
 - When a query returns zero rows, SQL Sight cannot display column names because BI Publisher does not return them.

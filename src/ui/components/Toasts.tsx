@@ -130,7 +130,7 @@ export function ToastProvider({ children }: { readonly children: ReactNode }) {
         {
           toastId,
           intent: intentOf(kind),
-          timeout: durationMs(kind),
+          timeout: durationMs(kind, text),
           politeness: kind === "error" ? "assertive" : "polite",
           onStatusChange: (_event, data) => {
             if (data.status === "unmounted" && shown.current.get(key) === toastId) shown.current.delete(key);

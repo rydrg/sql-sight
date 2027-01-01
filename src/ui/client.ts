@@ -37,6 +37,7 @@ const CHANNEL_TABLE: Record<IpcChannelName, true> = {
   pinFolder: true,
   unpinFolder: true,
   getSignInStatus: true,
+  publishReport: true,
   signIn: true,
   signOut: true,
   getPreferences: true,

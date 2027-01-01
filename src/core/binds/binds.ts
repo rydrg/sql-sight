@@ -32,7 +32,7 @@ export type BindResult =
   | { readonly ok: true; readonly sql: string }
   | { readonly ok: false; readonly problems: readonly BindProblem[] };
 
-/** Longest text bind accepted (the whole statement is limited to about 24 KB). */
+/** Longest text bind accepted (the whole statement is limited to about 200 KB). */
 export const MAX_TEXT_BIND_CHARS = 4000;
 
 const NUMBER_FORMAT = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;

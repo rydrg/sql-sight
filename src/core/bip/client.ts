@@ -12,10 +12,11 @@ import { validateSelectOnly } from "../sql/validator";
 import { err, ok } from "./errors";
 import type { BipError, Result } from "./errors";
 import { buildReportRequest, FORM_CONTENT_TYPE, readReportReply } from "./reportAddress";
-import { basicAuthHeader, buildEndpointUrl, buildRunReportRequest, CONTENT_TYPE, myFoldersProblem, SOAP_ACTION } from "./request";
+import { basicAuthHeader, buildEndpointUrl, buildRunReportRequest, buildWssRequest, CONTENT_TYPE, myFoldersProblem, SOAP_ACTION, WSS_CONTENT_TYPE } from "./request";
+import { ERROR_COLUMN } from "./reportFiles";
 import { parseRowset } from "./rowset";
 import type { QueryResult } from "./rowset";
-import { parseSoapResponse } from "./soapResponse";
+import { classifyFault, parseSoapResponse } from "./soapResponse";
 
 /** Largest response body accepted (bytes). Protects memory; well above the tested 100,000-row result. */
 export const MAX_RESPONSE_BYTES = 64 * 1024 * 1024;
@@ -26,6 +27,10 @@ export interface HttpRequest {
   readonly url: string;
   readonly headers: Readonly<Record<string, string>>;
   readonly body: string;
+  /** Sent instead of `body`: a form with a file in it. */
+  readonly bytes?: Uint8Array<ArrayBuffer>;
+  /** Default: POST. A GET sends no body. */
+  readonly method?: "GET";
   readonly signal: AbortSignal;
 }
 
@@ -52,8 +57,8 @@ export interface BipConnection {
   readonly tenantUrl: string;
   readonly reportPath: string;
   readonly username: string;
-  /** "session": the report's own address is called with the cookies of the browser sign-in, with no user name or password. Default "password": the SOAP service. */
-  readonly auth?: "password" | "session";
+  /** "session": the report's own address is called with the cookies of the browser sign-in, with no user name or password. "basic": the newer SOAP service, with the password only in the header. Default "password": the older SOAP service. */
+  readonly auth?: "password" | "basic" | "session";
   /** Reads the password at call time (from the credential store). It is never kept by the client. */
   readonly getPassword: () => Promise<string>;
 }
@@ -85,6 +90,18 @@ const TOO_LARGE: BipError = { kind: "too_large", message: "The result is too lar
 
 /** Read a complete reply: the report itself, or the SOAP envelope, the report inside it, and the rows inside that. */
 export function readReply(response: HttpResponse, maxRows: number): Result<QueryResult> {
+  const result = readRows(response, maxRows);
+  // SQL Sight's own report gives an Oracle error as a row (reportFiles.ts).
+  const text = result.ok && result.value.columns.length === 1 && result.value.columns[0] === ERROR_COLUMN && result.value.rows.length === 1 ? result.value.rows[0]?.[0] : undefined;
+  if (typeof text !== "string") return result;
+  const found = classifyFault(text);
+  if (found.kind === "database") return err(found);
+  // One of SQL Sight's own messages (request.ts, reportFiles.ts).
+  const own = /^\s*SQL Sight: (.+)/s.exec(text)?.[1];
+  return err({ kind: "fault", message: own ?? `The database refused the query: ${text.slice(0, 400)}` });
+}
+
+function readRows(response: HttpResponse, maxRows: number): Result<QueryResult> {
   if (response.format === "report") return readReportReply({ status: response.status, text: bodyText(response), redirectPath: response.redirectPath }, maxRows);
   const soap = parseSoapResponse(response.status, bodyText(response));
   if (!soap.ok) return err(soap.error);
@@ -119,10 +136,17 @@ export function createBipClient(transport: HttpTransport, connection: BipConnect
       const limited = applyRowLimit(options.sql, options.maxRows);
 
       if (connection.auth === "session") {
-        const report = buildReportRequest(connection.tenantUrl, connection.reportPath, limited.sql);
-        if (!report.ok) return err(report.error);
-        const answer = await send(transport, report.url, report.body, { "Content-Type": FORM_CONTENT_TYPE }, options);
-        return answer.ok ? read({ ...answer.value, format: "report" }, options.maxRows, options.signal) : err(answer.error);
+        const attempt = async (explain: boolean): Promise<Result<unknown>> => {
+          const report = buildReportRequest(connection.tenantUrl, connection.reportPath, limited.sql, explain);
+          if (!report.ok) return err(report.error);
+          const answer = await send(transport, report.url, report.body, { "Content-Type": FORM_CONTENT_TYPE }, options);
+          return answer.ok ? read({ ...answer.value, format: "report" }, options.maxRows, options.signal) : err(answer.error);
+        };
+        const first = await attempt(false);
+        if (first.ok || first.error.kind !== "fault" || first.error.unexplained !== true) return first;
+        // Ask once for the reason. An older report cannot give it, and then the first answer stands.
+        const second = await attempt(true);
+        return second.ok || second.error.kind === "database" || second.error.kind === "cancelled" ? second : first;
       }
 
       const endpoint = buildEndpointUrl(connection.tenantUrl);
@@ -133,6 +157,13 @@ export function createBipClient(transport: HttpTransport, connection: BipConnect
         password = await connection.getPassword();
       } catch {
         return err({ kind: "auth", message: "The saved password could not be read from the credential store." });
+      }
+
+      if (connection.auth === "basic") {
+        const report = buildWssRequest(connection.tenantUrl, connection.reportPath, limited.sql);
+        if (!report.ok) return err(report.error);
+        const answer = await send(transport, report.url, report.body, { "Content-Type": WSS_CONTENT_TYPE, Authorization: basicAuthHeader(connection.username, password) }, options);
+        return answer.ok ? read(answer.value, options.maxRows, options.signal) : err(answer.error);
       }
 
       const request = buildRunReportRequest({

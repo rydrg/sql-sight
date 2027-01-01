@@ -9,6 +9,10 @@ The setup consists of two objects, both created manually:
 | Data model | `SQLSight_DM` | Receives the query as one parameter and runs it. |
 | Report | `SQLSight_Report` | Gives SQL Sight an address to call. It has no layout. |
 
+**SQL Sight can create both objects.** In **Settings > Environments**, choose **Basic Auth** or **Browser sign-in (SSO)**, then select **Create Report…**. SQL Sight asks where to put them: in My Folders or under Custom. It creates a folder named `SQL Sight` there, and adds the data model `SQLSight_DM_v1` and the report `SQLSight_Report_v1`, runs the report once, and fills in its path. Select **Save** to keep the path. If these two objects are already in that folder, SQL Sight overwrites them. It changes nothing else. The user needs permission to create data models, usually the BI Author role. Afterwards, complete [step 5](#step-5-give-access) for the folder under Custom.
+
+To use a report that exists, enter its path instead. To create the objects by hand, follow the steps below.
+
 The setup takes about 15 minutes. Button names can vary slightly between Oracle Fusion releases.
 
 ## Prerequisites
@@ -58,16 +62,62 @@ The setup requires:
    DECLARE
    type refcursor is REF CURSOR;
    xdo_cursor  refcursor;
-   var varchar2(32000);
+   checked  refcursor;
+   var clob;
+   short_query varchar2(32000);
+   full_length number;
+   mode1 varchar2(10);
+   ctx number;
+   found clob;
+   PROCEDURE add_part(piece IN varchar2) IS
    BEGIN
-   var := utl_raw.cast_to_varchar2(utl_encode.base64_decode(utl_raw.cast_to_raw(:query1)));
+   IF piece IS NOT NULL THEN
+   var := var || utl_raw.cast_to_varchar2(utl_encode.base64_decode(utl_raw.cast_to_raw(piece)));
+   END IF;
+   END;
+   BEGIN
+   short_query := :query1;
+   full_length := to_number(:length1);
+   add_part(:part1);
+   add_part(:part2);
+   add_part(:part3);
+   add_part(:part4);
+   add_part(:part5);
+   add_part(:part6);
+   add_part(:part7);
+   add_part(:part8);
+   add_part(:part9);
+   mode1 := :explain1;
+   IF full_length IS NULL THEN
+   var := NULL;
+   add_part(short_query);
+   ELSIF var IS NULL OR dbms_lob.getlength(var) <> full_length THEN
+   var := 'select ''SQL Sight: The query did not arrive complete, so it did not run. Try again.'' as SQLSIGHT_ERROR from dual';
+   END IF;
+   BEGIN
+   OPEN checked FOR var;
+   IF mode1 = '1' THEN
+   ctx := dbms_xmlgen.newcontext(checked);
+   found := dbms_xmlgen.getxml(ctx);
+   dbms_xmlgen.closecontext(ctx);
+   END IF;
+   IF checked%ISOPEN THEN
+   CLOSE checked;
+   END IF;
+   EXCEPTION WHEN OTHERS THEN
+   var := 'select ' || chr(39) || replace(substrb(sqlerrm, 1, 1500), chr(39), chr(39) || chr(39)) || chr(39) || ' as SQLSIGHT_ERROR from dual';
+   END;
    OPEN :xdo_cursor FOR var;
    END;
    ```
 
-6. Select **OK**. If BI Publisher asks to create parameters, create only `query1`. `xdo_cursor` is the output of the block and is not a parameter.
+6. Select **OK**. If BI Publisher asks to create parameters, create only `query1`, `explain1`, `length1`, and `part1` to `part9`. `xdo_cursor` is the output of the block and is not a parameter.
 
 **What the block does:** SQL Sight sends the query as base64 text, so that special characters arrive unchanged. The block converts the text back into SQL and opens it as a query. `OPEN ... FOR` accepts only a query, so the database refuses `INSERT`, `UPDATE`, `DELETE`, and similar statements.
+
+**Errors:** BI Publisher hides Oracle errors from a browser sign-in. The block therefore opens the query once before the real run, and returns an error as a row that SQL Sight shows as a message. With `explain1` set to `1`, it also reads the rows first, to find an error in them.
+
+**Long queries:** a query above 24 KB comes in pieces, in `part1` to `part9`. The block puts them together and compares the length with `length1`. If they differ, the query does not run.
 
 ## Step 3: Set the parameter
 
@@ -83,7 +133,9 @@ The setup requires:
 
    The default value is `SELECT 1 FROM dual` in base64. A user who opens the report manually therefore sees no employee data.
 
-3. Save the data model as `SQLSight_DM` in **Shared Folders > Custom > SQLSight**.
+3. Add the other parameters in the same way, all String and Text: `explain1` with the default value `0`, then `length1` and `part1` to `part9` with no default value.
+
+4. Save the data model as `SQLSight_DM` in **Shared Folders > Custom > SQLSight**.
 
 Do not save sample data with the data model.
 
@@ -137,9 +189,9 @@ The page may show an empty box for `xdo_cursor`. This is expected.
    | Field | Value |
    |---|---|
    | Name | A recognizable name, for example `HR Dev` |
-   | Type | Dev, Test or Prod |
-   | Tenant address | The address of the tenant, for example `https://your-tenant.example.com` |
-   | Sign-in method | User name and password, or browser sign-in (SSO) |
+   | Environment Type | Dev or Prod |
+   | Tenant | The address of the tenant, for example `https://your-tenant.example.com` |
+   | Sign-in method | Basic Auth, Browser sign-in (SSO), or Basic Auth (legacy) |
    | Proxy report path | `/Custom/SQLSight/SQLSight_Report.xdo` |
 
    Start the path at `/Custom`. Do not include `/Shared Folders`.
@@ -163,7 +215,9 @@ The page may show an empty box for `xdo_cursor`. This is expected.
 | BI Publisher rejected the user name or password | Check both values. Confirm that the account has a password in Oracle Fusion itself. |
 | This account cannot run the proxy report | Check the path in step 7. BI Publisher gives the same answer when the report does not exist. Then complete step 5 for this user, for both the report **and** the data model. |
 | Your browser sign-in has ended | Run the query again, and select **Sign in and run**. |
-| BI Publisher could not run this query, and did not say why | Check the names of the tables and columns. The sign-in still works. |
+| BI Publisher could not run this query, and did not say why | Check the names of the tables and columns. The sign-in still works. To see the Oracle error, use a report that SQL Sight created, or update the data model as in step 2. |
+| BI Publisher did not accept the new report | Check that the user may create data models there. If so, create a folder named `SQL Sight` there and try again. Or create the objects by hand. |
+| BI Publisher did not accept this sign-in | Choose **Basic Auth (legacy)** for this environment. |
 | BI Publisher returned an error. Check the report path and the proxy report setup | Check the path in step 7. Then check the block, the type of SQL, and the parameter in steps 2 and 3. |
 | Cannot connect to BI Publisher | Check the tenant address. Check the network, the VPN, and any corporate proxy. |
 | `ORA-00942` (table or view does not exist) | Check the name. If it is correct, the data source cannot read that table. Use a different data source, or contact the administrator. |
@@ -177,7 +231,7 @@ Do not use the **Oracle BI EE** data source. It expects a different type of SQL.
 
 ## Limits
 
-- A query is limited to about 24 KB of text.
+- A query is limited to 200,000 bytes of text. A report from an earlier version takes about 24 KB: SQL Sight then shows a message, and never runs a part of a query. Create the report again to run longer ones.
 - BI Publisher does not return column types. SQL Sight receives text, and infers numbers and dates from the values.
 - A tenant can have its own time and size limits. SQL Sight cannot change them.
 

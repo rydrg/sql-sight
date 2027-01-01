@@ -16,7 +16,7 @@ import type { BindValue } from "../binds/binds";
 import { MAX_TEXT_BIND_CHARS } from "../binds/binds";
 import type { CsvDelimiter } from "../export/csv";
 import type { Environment } from "../environments/environment";
-import { validateEnvironmentInput } from "../environments/environment";
+import { AUTH_MODES, validateEnvironmentInput } from "../environments/environment";
 import { MAX_HISTORY_ENTRIES, MAX_PAGE_SIZE, MAX_RETENTION_DAYS } from "../history/history";
 import type { HistoryEntry, HistorySettings } from "../history/history";
 import { validateAssistantSettings } from "../assistant/assistant";
@@ -92,6 +92,7 @@ export const IPC_CHANNELS = {
   getPreferences: "sqlsight:getPreferences",
   savePreferences: "sqlsight:savePreferences",
   getSignInStatus: "sqlsight:getSignInStatus",
+  publishReport: "sqlsight:publishReport",
   signIn: "sqlsight:signIn",
   signOut: "sqlsight:signOut",
 } as const;
@@ -127,7 +128,7 @@ export interface EventApi {
 
 export const LIMITS = {
   idChars: 64,
-  sqlChars: 100_000,
+  sqlChars: 200_000,
   maxBinds: 100,
   fileTextChars: 5_000_000,
   pathChars: 520,
@@ -446,6 +447,7 @@ export interface IpcRequests {
   readonly getMetadataSettings: GetMetadataSettingsRequest;
   readonly saveMetadataSettings: SaveMetadataSettingsRequest;
   readonly getSignInStatus: GetSignInStatusRequest;
+  readonly publishReport: PublishReportRequest;
   readonly signIn: SignInRequest;
   readonly signOut: SignOutRequest;
   readonly getAssistantSettings: GetAssistantSettingsRequest;
@@ -454,6 +456,13 @@ export interface IpcRequests {
   readonly askAssistant: AskAssistantRequest;
   readonly getPreferences: GetPreferencesRequest;
   readonly savePreferences: SavePreferencesRequest;
+}
+
+/** The shell picks the folder. `cancelQuery` with the same ID stops it. */
+export interface PublishReportRequest {
+  readonly requestId: string;
+  readonly environmentId: string;
+  readonly place: "my_folders" | "custom";
 }
 
 // ---- Response shapes ------------------------------------------------------
@@ -558,6 +567,9 @@ export interface IpcResponses {
   readonly saveMetadataSettings: IpcResult<MetadataSettings>;
   readonly getSignInStatus: IpcResult<{ readonly statuses: readonly SignInStatusEntry[] }>;
   /** Opens the sign-in window and waits until it ends. Fails with kind `cancelled` when the window was closed without signing in. */
+  /** Creates SQL Sight's data model and report in BI Publisher, and saves the path of the report. `created` is false when the report was there already. */
+  /** The path is not saved yet: the person does that with Save. */
+  readonly publishReport: IpcResult<{ readonly reportPath: string }>;
   readonly signIn: IpcResult<null>;
   readonly signOut: IpcResult<null>;
   readonly getAssistantSettings: IpcResult<AssistantSettings>;
@@ -724,7 +736,7 @@ export const requestValidators: { readonly [K in IpcChannelName]: (payload: unkn
           tenantUrl: e.string("tenantUrl", { min: 1, max: 300 }),
           reportPath: e.string("reportPath", { max: 300 }),
           username: e.string("username", { max: 200 }),
-          authMode: e.oneOf("authMode", ["password", "sso"] as const),
+          authMode: e.oneOf("authMode", AUTH_MODES),
         };
         // Apply the full environment rules here, so a bad value never reaches the shell. A new environment gets its ID there.
         const checked = validateEnvironmentInput({ id: id ?? "new", ...fields });
@@ -839,6 +851,12 @@ export const requestValidators: { readonly [K in IpcChannelName]: (payload: unkn
       }),
     })),
   getSignInStatus: (p) => readRequest(p, [], () => ({})),
+  publishReport: (p) =>
+    readRequest(p, ["requestId", "environmentId", "place"], (r) => ({
+      requestId: r.string("requestId", ID),
+      environmentId: r.string("environmentId", ID),
+      place: r.oneOf("place", ["my_folders", "custom"] as const),
+    })),
   signIn: (p) => readRequest(p, ["environmentId"], (r) => ({ environmentId: r.string("environmentId", ID) })),
   signOut: (p) => readRequest(p, ["environmentId"], (r) => ({ environmentId: r.string("environmentId", ID) })),
   getAssistantSettings: (p) => readRequest(p, [], () => ({})),

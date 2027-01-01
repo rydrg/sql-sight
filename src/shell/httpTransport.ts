@@ -135,9 +135,9 @@ export function createHttpTransport(options: HttpTransportOptions = {}): HttpTra
       let response: Response;
       try {
         response = await fetchImpl(request.url, {
-          method: "POST",
+          method: request.method ?? "POST",
           headers: request.headers,
-          body: request.body,
+          ...(request.method === "GET" ? {} : { body: request.bytes ?? request.body }),
           redirect: "manual",
           signal: request.signal,
           cache: "no-store",

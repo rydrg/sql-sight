@@ -8,8 +8,15 @@ import { buildEndpointUrl, validateReportPath } from "../bip/request";
 import type { Validation } from "../storage/jsonStore";
 
 export type EnvironmentType = "dev" | "test" | "prod";
-/** How the app signs in: a saved user name and password, or the browser sign-in window. */
-export type AuthMode = "password" | "sso";
+/**
+ * How the app signs in. "basic": a saved user name and password with the newer report service. "sso": the browser
+ * sign-in window. "password": Basic Auth (legacy), the older report service; to be removed when "basic" is proven.
+ */
+export type AuthMode = "basic" | "sso" | "password";
+export const AUTH_MODES = ["basic", "sso", "password"] as const satisfies readonly AuthMode[];
+export const AUTH_MODE_NAMES: Readonly<Record<AuthMode, string>> = { basic: "Basic Auth", sso: "Browser sign-in (SSO)", password: "Basic Auth (legacy)" };
+
+export const usesPassword = (mode: AuthMode): boolean => mode !== "sso";
 
 export interface Environment {
   /** Stable ID, used as the credential key. Letters, digits, - and _. */
@@ -18,7 +25,7 @@ export interface Environment {
   /** Required, with no default (the user must choose). Drives the Prod markers. */
   readonly type: EnvironmentType;
   readonly tenantUrl: string;
-  /** BI Publisher report path without the /Shared Folders prefix. */
+  /** BI Publisher report path without the /Shared Folders prefix. Empty until the report is created or its path is entered. */
   readonly reportPath: string;
   /** The user name for password sign-in. Empty for browser sign-in. */
   readonly username: string;
@@ -62,11 +69,11 @@ function validateEnvironmentAs(raw: unknown, label: string): Validation<Environm
   const endpoint = buildEndpointUrl(tenantUrl);
   if (!endpoint.ok) return no(endpoint.error.message);
   if (typeof reportPath !== "string") return no("needs a report path.");
-  const pathError = validateReportPath(reportPath);
+  const pathError = reportPath === "" ? null : validateReportPath(reportPath);
   if (pathError !== null) return no(pathError.message);
-  if (authMode !== "password" && authMode !== "sso") return no("needs a sign-in method: password or sso.");
+  if (authMode !== "password" && authMode !== "basic" && authMode !== "sso") return no("needs a sign-in method: basic, sso or password.");
   if (typeof username !== "string" || username.length > 200) return no("needs a user name.");
-  if (authMode === "password" && username.trim() === "") return no("needs a user name.");
+  if (usesPassword(authMode) && username.trim() === "") return no("needs a user name.");
   return { ok: true, value: { id, name, type, tenantUrl, reportPath, username, authMode } };
 }
 

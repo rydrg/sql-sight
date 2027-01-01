@@ -39,7 +39,12 @@ describe("parseSoapResponse: faults become typed errors", () => {
   it("extracts the ORA code and skips the ORA-06512 location line", () => {
     const text = "java.sql.SQLException: ORA-00942: table or view does not exist\nORA-06512: at line 7\nhttps://docs.oracle.com/error-help/db/ora-00942/";
     const r = parseSoapResponse(500, fault(text));
-    expect(!r.ok && r.error).toEqual({ kind: "database", code: "ORA-00942", message: "java.sql.SQLException: ORA-00942: table or view does not exist" });
+    expect(!r.ok && r.error).toEqual({ kind: "database", code: "ORA-00942", message: "ORA-00942: table or view does not exist" });
+  });
+
+  it("shows the whole Oracle text, however long the Java text before it is", () => {
+    const r = parseSoapResponse(500, fault(`failed: due to ${"oracle.xdo.servlet.data.DataException: ".repeat(20)}ORA-01722: invalid number`));
+    expect(!r.ok && r.error.message).toBe("ORA-01722: invalid number");
   });
 
   it("finds the ORA error even when ORA-06512 comes first", () => {
