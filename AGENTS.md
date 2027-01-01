@@ -4,7 +4,7 @@ SQL Sight is an open-source, portable, Windows-first desktop app that runs read-
 
 ## Project status
 
-- Current version: 0.5.0, the first release. Not yet tested: browser sign-in (SSO) against a real tenant, and a screen reader.
+- Current version: 0.5.0, the first release. Browser sign-in (SSO) and Basic Auth are each tested on one tenant. Not yet tested: a screen reader.
 - License: Apache License 2.0 (`LICENSE`).
 - Product code lives under `src/` (`src/core`, `src/shell`, `src/ui`) with tests under `tests/`.
 - Build only what the current task asks for.
@@ -14,6 +14,8 @@ SQL Sight is an open-source, portable, Windows-first desktop app that runs read-
 **Ask AI** opens the AI assistant or search engine the user chose in Settings (Claude by default) in their own browser, with the query, error and column names only. It stores no keys and the app sends nothing to the provider itself.
 
 **Update check:** the About box has a Check for updates button that asks GitHub's public release list (one fixed address in `src/core/updates/updates.ts`) when the person clicks, and only then. It sends nothing about the person, the computer or any tenant (no cookies, no credentials), and keeps nothing. If a newer release exists, the person is offered a link that opens the release page in their own browser; the shell picks the address and only addresses under the project's releases are opened. The app never checks on its own, never downloads or installs anything, and never nags. Installing a new version is the person's own step, and it must leave their data folder and settings untouched. The diagnostic log records `update.check` with the outcome only.
+
+**Create Report:** the one action that writes to a tenant. Only when the person selects it and confirms, SQL Sight adds or overwrites its own data model and report (`SQLSight_DM_v1`, `SQLSight_Report_v1`) in a folder named `SQL Sight`, in My Folders or under `/Custom`. It never writes or deletes another path. The window sends only the location; the shell makes the path. `docs/architecture.md` explains the steps. A change to either object needs a new version in its name, and the block in `docs/bi-publisher-setup.md` must stay the same as the one in `src/core/bip/reportFiles.ts` (a test checks this).
 
 **Help guides:** Help > User Guide and Help > BI Publisher Setup open the guides on GitHub (`main` branch) in the person's own browser. The window names a guide by ID, and the shell looks up the fixed address in `src/core/guides.ts`. The app itself requests nothing. Do not rename or move the two files: installed copies link to them.
 
@@ -46,12 +48,12 @@ SQL Sight is an open-source, portable, Windows-first desktop app that runs read-
 
 - SELECT-only enforcement uses a real SQL tokenizer, never regular expressions. Reject DML, DDL, PL/SQL blocks, stacked statements and writes hidden in comments or CTEs.
 - Every semicolon is rejected with a clear message asking the user to remove it.
-- Bind values are put into the SQL only as checked, typed literals (`src/core/binds/`), because the BIP report takes one parameter: the full query. Never put raw text from the person into SQL or XML.
+- Bind values are put into the SQL only as checked, typed literals (`src/core/binds/`), because the BIP report takes only the full query (in one parameter, or in pieces when it is long). Never put raw text from the person into SQL or XML.
 - The row limit and timeout are always enforced, and a truncation notice is always shown.
 - **No confirmation is asked before running a query on any environment, Prod included**, because queries are SELECT-only. Do not add a Prod run-confirmation gate.
 - Prod is made visible instead: a distinct badge with text (not color alone), a red Run button and a red toolbar edge on Prod tabs.
 - **Exports from Prod are flagged:** the default file name carries the environment type and date (for example `active_workers_PROD_20270115.csv`), XLSX files get an Export info sheet, and the app shows a notice after the export. CSV files get no extra rows.
-- Environment Type (Dev, Test, Prod) is required with no default.
+- Environment Type (Dev or Prod) is required with no default. Test is kept only for environments that were saved with it.
 
 ## Parsing, export and shell hardening
 

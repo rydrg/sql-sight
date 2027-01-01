@@ -36,11 +36,20 @@ ESLint checks these borders.
 
 One report runs all queries. [Set up BI Publisher](bi-publisher-setup.md) explains how to create it.
 
-| Item | Value |
+### Sign-in methods
+
+| Method | Request |
 |---|---|
 | Basic Auth | `POST /xmlpserver/services/ExternalReportWSSService`: SOAP 1.2, operation `runReport`, with HTTP Basic only |
 | Basic Auth (legacy) | `POST /xmlpserver/services/PublicReportService_v11`: SOAP 1.1, operation `runReport`, with HTTP Basic, and `userID` and `password` in the body |
 | SSO | `POST /xmlpserver/<report path>`: a form with `_xpt=1`, `_xmode=4`, `_xf=xml` and the parameter, with the cookies of the sign-in window |
+
+Basic Auth (legacy) stays until the newer service is tested on more tenants. An environment without a stored method is a legacy one, so older files keep their behavior.
+
+### The request and the answer
+
+| Item | Value |
+|---|---|
 | Parameter | `query1`: the full query, as base64 with no line breaks |
 | Longer queries | Above 24,000 bytes: in pieces, in `part1` to `part9`, with the length in `length1`. `query1` then holds a query that only returns a message, so a report without these parameters never runs a cut query. |
 | Largest query | 200,000 bytes |
@@ -54,18 +63,59 @@ SSO does not use the SOAP service, because that service checks a user name and p
 | `/xmlpserver/deny.jsp` | No access to the report, or no such report. |
 | `/xmlpserver/viewer/oom.jsp` | The query failed, for example because of a wrong table name. The sign-in still works. SQL Sight reads this page with a `GET`, to find the `ORA-` line. |
 
-**Creating the report** (`src/core/bip/publish.ts`): only when the user asks. SQL Sight uploads the data model and the report (`reportFiles.ts`) to a folder named `SQL Sight`, over the old ones, and runs the report once. Basic Auth uses `CatalogService`: `createFolder`, then `uploadObject`. That service does not overwrite, so an old object is deleted first (`deleteObject`, only for these two paths). SSO uses the address of BI Publisher's own catalog page (`/xmlpserver/servlet/res`), which Oracle does not document.
+### The data model
 
-**Oracle errors:** the data model returns an error as one row with the column `SQLSIGHT_ERROR`. With SSO, if a query fails without a reason, SQL Sight runs it once more with `explain1=1`.
+SQL Sight has one data model, `DATA_MODEL_BLOCK` in `src/core/bip/reportFiles.ts`. The setup guide has the same block, and a unit test compares them. The block:
 
-Facts that the parser depends on:
+1. Puts the query together from `query1`, or from `part1` to `part9`. If the length is not equal to `length1`, it runs a query that returns a message instead.
+2. Opens the query once as a check. If Oracle refuses it, the block returns the error as one row with the column `SQLSIGHT_ERROR`. SQL Sight shows that row as an error. Without this, a browser sign-in gets only a general error page.
+3. Opens the query, unchanged, as the result.
+
+Some errors start only while rows are read, for example `ORA-01722`. With SSO, if a query fails without a reason, SQL Sight runs it once more with `explain1=1`. The block then reads the rows first, to find the error. This costs a second run, so it happens only after a failure.
+
+BI Publisher fills the parameters by position. Each one must therefore appear in the block exactly once.
+
+### Creating the report
+
+`src/core/bip/publish.ts` does this, and only when the user selects **Create Report…**. It is the only time that SQL Sight writes to the tenant.
+
+```mermaid
+flowchart TD
+  start["The user selects a location"] --> how{"Sign-in method"}
+  how -- "Basic Auth" --> folder["createFolder"]
+  folder --> add["uploadObject:<br>data model, then report"]
+  add -- "already exists" --> del["deleteObject, then<br>uploadObject again"]
+  how -- "SSO" --> page["Read the catalog page:<br>upload code and My Folders path"]
+  page --> put["Upload with overwrite:<br>data model, then report"]
+  add --> test["Run SELECT 1 with the report"]
+  del --> test
+  put --> test
+  test --> form["The path goes into the form.<br>Save keeps it."]
+```
+
+| | Basic Auth | SSO |
+|---|---|---|
+| Address | `/xmlpserver/services/v2/CatalogService` | `/xmlpserver/servlet/catalog` and `/xmlpserver/servlet/res` |
+| Documented by Oracle | Yes | No. It is what BI Publisher's own catalog page uses, so a new release can change it. |
+| The folder | `createFolder`. An error is ignored here, because the folder can exist. The upload shows if it is good. | The upload makes it |
+| An object that exists | Deleted, then added | Overwritten |
+
+- **Only two paths are ever written or deleted:** the data model and the report in the `SQL Sight` folder. The window sends only "My Folders" or "Custom". The shell makes the path.
+- **A delete can take effect late.** BI Publisher can accept it and then still say that the object exists. SQL Sight waits and tries the upload again, for about 20 seconds.
+- **The WSDL is right about names.** The field of `deleteObject` is `objectAbsolutePath`. Oracle's guide has a different name, and the service refuses it.
+- **Status 200 is not always success.** The SSO upload can answer 200 with an `<error>` inside. That is one reason for the test run at the end.
+- **The upload code of the catalog page** protects BI Publisher against forged requests. It is never logged. The user name in a My Folders path is hidden in the log.
+
+A change to the data model or the report needs a new version in their names (`_v1`), so that an update does not change a report that other users have.
+
+### Facts that the parser depends on
 
 - The first element in `ROWSET` can be a copy of the parameter (`QUERY1`). The parser skips it.
 - Two columns can have the same name. The parser reads columns by position, not by name.
 - There are no column types. Dates come as ISO text with a time offset.
 - An empty date comes as the text `null`. The parser treats it as empty only in a column of dates.
 - With no rows, there are also no column names.
-- A database error comes as a SOAP fault with HTTP 500. With SSO, SQL Sight looks for it in the web page that comes instead of the data. It shows the `ORA-` line only.
+- A database error comes as a SOAP fault with HTTP 500. With SSO, it comes as the `SQLSIGHT_ERROR` row. With an older report, SQL Sight looks for it in the web page that comes instead of the data. It shows only the text from `ORA-` on.
 
 The row limit must not be added with a subquery around the user's SQL. That approach fails with `ORA-00918` when two columns have the same name.
 
@@ -74,6 +124,8 @@ The row limit must not be added with a subquery around the user's SQL. That appr
 **The window has few rights.** It runs with context isolation and a sandbox, with no Node access and a strict content security policy. It names environments and results by ID, and the shell looks up the rest. The shell answers only the page of the app in the top frame.
 
 **`SELECT` only.** Two things protect the data: the validator in the app, and the report, which can only open a query. Neither one stops a `SELECT` that calls a function with side effects. The rights of the database account are the last limit.
+
+**One action writes to the tenant:** [Create Report](#creating-the-report), after a question that names the environment, the tenant and the folder.
 
 **Data stays off the disk.**
 
