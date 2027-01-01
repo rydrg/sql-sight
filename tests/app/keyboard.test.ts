@@ -143,12 +143,16 @@ describe("menus", () => {
     await app.press("Escape");
   });
   it("switch an option on and off", async () => {
+    const saved = (): Promise<unknown> => app.evaluate("(async () => (await sqlsight.getPreferences({})).value.wordWrap)()");
     const toggle = async (): Promise<unknown> => {
+      const before = await saved();
       await app.click("View");
       await app.see("document.querySelector('[role=menuitemcheckbox]') !== null");
       const on = await app.evaluate("[...document.querySelectorAll('[role=menuitemcheckbox]')].find((e) => e.innerText.startsWith('Word Wrap')).getAttribute('aria-checked')");
       await app.click("Word Wrap");
       await app.see("document.querySelector('[role=menu]') === null");
+      // The menu closes before the option is saved, and the next menu shows what is saved.
+      await expect.poll(saved).toBe(before !== true);
       return on;
     };
     const first = await toggle();
