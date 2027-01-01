@@ -14,6 +14,7 @@
 - The diagnostic log leaves out more: a user name in an address or a catalog path, and a session code in a path.
 - The data model and the report have a new version, `SQLSight_DM_v2` and `SQLSight_Report_v2`. After an error, the data model closes what it opened in the database. The output of the report cannot be made public. A report from version 0.5.1 keeps working; to use the new one, select **Create Report…** again.
 - Create Report shows a warning about access when the location is Custom.
+- A user name with a colon is refused, because Basic Auth cannot send it.
 - A report path with `..`, an empty part or a backslash is refused with each sign-in method.
 
 ## 0.5.1

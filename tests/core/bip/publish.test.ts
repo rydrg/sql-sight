@@ -123,6 +123,11 @@ describe("creating the report with Basic Auth", () => {
     expect(await go(s, { ...basic, username }, mine)).toMatchObject({ ok: false, error: { kind: "config" } });
     expect(s.requests).toHaveLength(0);
   });
+  it("writes nothing when the user name has a colon, also under Custom", async () => {
+    const s = server();
+    expect(await go(s, { ...basic, username: "first:last" }, custom)).toMatchObject({ ok: false, error: { kind: "config" } });
+    expect(s.requests).toHaveLength(0);
+  });
   it("goes on when the folder is there already, and stops when the sign-in is refused", async () => {
     expect((await go(server({ folder: exists }), basic, custom)).ok).toBe(true);
     const refused = server({ folder: { status: 401, body: "" } });

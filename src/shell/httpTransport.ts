@@ -127,6 +127,13 @@ export function createHttpTransport(options: HttpTransportOptions = {}): HttpTra
       return "";
     }
   };
+  /** The answer for a redirect. It is never followed; only a page that `readRedirectPage` allows is read, to find out what it says. */
+  const answerRedirect = async (status: number, target: string | undefined, request: HttpRequest, started: number): Promise<HttpResponse> => {
+    log("http.redirect", { transport: label, note: "the server answered with a redirect, which is never followed", target: target === undefined ? "-" : addressShape(target), ms: Date.now() - started });
+    const redirect = redirectPathOf(target, request.url);
+    const page = target !== undefined && redirect.redirectPath !== undefined && options.readRedirectPage?.(redirect.redirectPath) === true ? await readPage(new URL(target, request.url).href, request.signal) : "";
+    return { status, body: page, ...redirect };
+  };
   return {
     async post(request: HttpRequest): Promise<HttpResponse> {
       if (!isAllowedUrl(request.url, options.allowLoopbackHttp === true)) {
@@ -150,17 +157,18 @@ export function createHttpTransport(options: HttpTransportOptions = {}): HttpTra
       } catch (error) {
         // Electron refuses a redirect it was told not to follow by throwing, instead of returning the 3xx answer.
         // Report it as the redirect it was (nothing was followed), so callers can tell it from a network failure.
-        if (error instanceof Error && /redirect was cancelled/i.test(error.message)) {
-          const target = tracked?.target();
-          log("http.redirect", { transport: label, note: "the server answered with a redirect, which is never followed", target: target === undefined ? "-" : addressShape(target), ms: Date.now() - started });
-          const redirect = redirectPathOf(target, request.url);
-          const page = target !== undefined && redirect.redirectPath !== undefined && options.readRedirectPage?.(redirect.redirectPath) === true ? await readPage(new URL(target, request.url).href, request.signal) : "";
-          return { status: 302, body: page, ...redirect };
-        }
+        if (error instanceof Error && /redirect was cancelled/i.test(error.message)) return await answerRedirect(302, tracked?.target(), request, started);
         log("http.error", { transport: label, stage: "send", ms: Date.now() - started, ...describeError(error) });
         throw error;
       } finally {
         tracked?.done();
+      }
+      // The same redirect, when the 3xx answer itself comes back. Node does this, and a later Electron may.
+      if (response.status >= 300 && response.status < 400) {
+        await response.body?.cancel();
+        const location = response.headers.get("location") ?? undefined;
+        const target = tracked?.target() ?? (location !== undefined && URL.canParse(location, request.url) ? new URL(location, request.url).href : undefined);
+        return answerRedirect(response.status, target, request, started);
       }
       let body: Uint8Array<ArrayBuffer>;
       try {

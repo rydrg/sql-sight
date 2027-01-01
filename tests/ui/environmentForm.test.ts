@@ -54,6 +54,7 @@ describe("checkForm", () => {
     ["path with ..", { reportPath: "/Custom/../Report.xdo" }, "reportPath"],
     ["My Folders prefix", { reportPath: "/My Folders/Team/Report.xdo" }, "reportPath"],
     ["blank user name", { username: "  " }, "username"],
+    ["user name with a colon", { username: "first:last" }, "username"],
     ["blank name", { name: "" }, "name"],
     ["name too long", { name: "x".repeat(101) }, "name"],
   ])("rejects %s", (_n, over, field) => {

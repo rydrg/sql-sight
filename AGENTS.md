@@ -40,7 +40,7 @@ SQL Sight is an open-source, portable, Windows-first desktop app that runs read-
 - Passwords live only in Windows Credential Manager, keyed by environment ID. Never in environments.json, logs or fixtures. A saved password is deleted when the server of its environment changes. SSO cookies and tokens stay in memory.
 - Logs omit passwords, Authorization headers, cookies, tokens, queries and result rows. The diagnostic log records each export as `export.end` (environment ID and type, format, row count, whether filtered, size, outcome) or `export.cancelled`, never the rows, the file name or its folder. There is no separate audit log.
 - The Ask AI handoff carries the query, the last error code and column names only, never results, tenant addresses, user names, passwords or environment names. The person sees the question first. The shell builds the question and opens only https addresses; the window never supplies an address.
-- Network traffic goes only to the configured tenant URL, with one exception: the update check above. TLS validation is always on.
+- Network traffic goes only to the configured tenant URL, with two exceptions: the update check above, and the organization's login service, which the sign-in window opens during SSO. TLS validation is always on.
 - Synthetic data only in fixtures, tests, screenshots and AI sessions. Never paste real HCM results, tenant URLs, usernames or credentials into any prompt or file.
 - Never commit a BI Publisher `.catalog` export. It contains the tenant address and user names, and can contain real rows. `docs/bi-publisher-setup.md` describes the objects instead.
 

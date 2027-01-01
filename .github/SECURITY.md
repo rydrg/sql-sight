@@ -22,7 +22,7 @@ Only the latest release receives security fixes. SQL Sight never updates itself.
 - It writes to the tenant in one case only: when a user selects **Create Report…**. It then adds or overwrites its own data model and report, in a folder named `SQL Sight`.
 - It stores passwords only in Windows Credential Manager, and keeps SSO sign-ins only in memory.
 - It writes results to disk only when a user exports them.
-- It connects only to the configured tenant, over HTTPS. The sole exception is **Check for updates**, which contacts GitHub only when a user selects it.
+- It connects only to the configured tenant, over HTTPS, with two exceptions. During browser sign-in (SSO), the sign-in window also opens the organization's own login service. **Check for updates** contacts GitHub, only when a user selects it.
 - It sends no usage data and no crash reports.
 - It checks its own code file (`resources\app.asar`) at each start.
 

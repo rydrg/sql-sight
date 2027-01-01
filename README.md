@@ -65,7 +65,7 @@ The [user guide](docs/user-guide.md) covers all additional features.
 
 ## Privacy and safety
 
-- SQL Sight connects only to the configured tenant. The sole exception is when a user selects **Check for updates**, which queries GitHub for the list of releases. This never occurs automatically.
+- SQL Sight sends queries only to the configured tenant. During browser sign-in (SSO), the sign-in window also opens the organization's own login service. When a user selects **Check for updates**, SQL Sight asks GitHub for the list of releases. This never occurs automatically.
 - SQL Sight does not change data in the tenant. It adds its own data model and report to BI Publisher only when a user selects **Create Report…**.
 - Results are written to disk only when explicitly exported by the user.
 - **Ask AI** opens the default browser with the query, the last error code, and relevant column names. It never includes row results. Users can review and edit the prompt before submitting it.

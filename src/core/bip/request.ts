@@ -123,6 +123,11 @@ export function myFoldersProblem(path: string): BipError | null {
     : null;
 }
 
+/** HTTP Basic puts a ":" between the user name and the password, so a user name with one would be read wrongly. Checked in the form and before a run. */
+export function userNameProblem(username: string): BipError | null {
+  return username.includes(":") ? { kind: "config", message: "The user name must not contain a colon (:)." } : null;
+}
+
 export interface RunReportParams {
   readonly reportPath: string;
   readonly sql: string;

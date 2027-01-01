@@ -140,7 +140,10 @@ The row limit must not be added with a subquery around the user's SQL. That appr
 | Table and column names | `metadata` |
 | Diagnostic log | Only when it is on. No queries, rows, passwords or tokens. |
 
-**The network** is HTTPS with certificate checks always on. Traffic goes to the tenant only. The one exception is the update check, which starts with a click and reads GitHub's public list of releases.
+**The network** is HTTPS with certificate checks always on. Plain HTTP to this computer is possible only in the unit tests. Queries and results go to the tenant only. There are two exceptions for other traffic:
+
+- **The organization's login service.** During a browser sign-in (SSO), the tenant sends the user to it. The sign-in window then opens the pages of that service.
+- **The update check.** It starts with a click, and reads GitHub's public list of releases.
 
 **The program file:** the app is in `app.asar`, which the program checks at each start. The Electron fuses for `RunAsNode`, `NODE_OPTIONS` and inspect are off.
 

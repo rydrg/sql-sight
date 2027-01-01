@@ -177,6 +177,24 @@ describe("http transport: redirects", () => {
     expect(calls.map((c) => c.init.method)).toEqual(["POST", "POST"]);
     expect(await answer("https://tenant.example.com/failed.jsp", () => Promise.reject(new Error("gone")))).toEqual({ status: 302, body: "", redirectPath: "/failed.jsp" });
   });
+  it("treats a redirect that comes back as an answer like one that was refused", async () => {
+    const calls: string[] = [];
+    const answer = (location: string | null, status = 302) =>
+      createHttpTransport({
+        fetchImpl: (url, init) => {
+          calls.push(`${String(init.method)} ${url}`);
+          return Promise.resolve(init.method === "POST" ? new Response("SECRET page", { status, headers: location === null ? {} : { Location: location } }) : new Response("ORA-00942: no table"));
+        },
+        readRedirectPage: (path) => path === "/failed.jsp",
+      }).post({ url: "https://tenant.example.com/x", headers: {}, body: "", signal: new AbortController().signal });
+    expect(await answer("/xmlpserver/deny.jsp?x=1", 303)).toEqual({ status: 303, body: "", redirectPath: "/xmlpserver/deny.jsp" });
+    expect(await answer("https://idp.example.com/login")).toEqual({ status: 302, body: "" });
+    expect(await answer(null)).toEqual({ status: 302, body: "" });
+    expect(await answer("https://")).toEqual({ status: 302, body: "" });
+    expect(calls).toEqual(Array(4).fill("POST https://tenant.example.com/x"));
+    expect(await answer("/failed.jsp?id=1")).toEqual({ status: 302, body: "ORA-00942: no table", redirectPath: "/failed.jsp" });
+    expect(calls.at(-1)).toBe("GET https://tenant.example.com/failed.jsp?id=1");
+  });
   it("still passes on other failures", async () => {
     const t = createHttpTransport({ fetchImpl: () => Promise.reject(new Error("net::ERR_CONNECTION_REFUSED")) });
     await expect(t.post({ url: "https://tenant.example.com/x", headers: {}, body: "", signal: new AbortController().signal })).rejects.toThrow("ERR_CONNECTION_REFUSED");

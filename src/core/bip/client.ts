@@ -12,7 +12,7 @@ import { validateSelectOnly } from "../sql/validator";
 import { err, ok } from "./errors";
 import type { BipError, Result } from "./errors";
 import { buildReportRequest, FORM_CONTENT_TYPE, readReportReply } from "./reportAddress";
-import { basicAuthHeader, buildEndpointUrl, buildRunReportRequest, buildWssRequest, CONTENT_TYPE, myFoldersProblem, SOAP_ACTION, WSS_CONTENT_TYPE } from "./request";
+import { basicAuthHeader, buildEndpointUrl, buildRunReportRequest, buildWssRequest, CONTENT_TYPE, myFoldersProblem, SOAP_ACTION, userNameProblem, WSS_CONTENT_TYPE } from "./request";
 import { ERROR_COLUMN } from "./reportFiles";
 import { parseRowset } from "./rowset";
 import type { QueryResult } from "./rowset";
@@ -151,6 +151,9 @@ export function createBipClient(transport: HttpTransport, connection: BipConnect
 
       const endpoint = buildEndpointUrl(connection.tenantUrl);
       if (!endpoint.ok) return err(endpoint.error);
+
+      const wrongName = userNameProblem(connection.username);
+      if (wrongName !== null) return err(wrongName);
 
       let password: string;
       try {

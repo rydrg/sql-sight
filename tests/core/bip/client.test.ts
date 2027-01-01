@@ -143,6 +143,16 @@ describe("runQuery: nothing is sent when the input is wrong", () => {
   });
 });
 
+describe("runQuery: a user name with a colon", () => {
+  it.each(["password", "basic"] as const)("is refused with %s before the password is read", async (auth) => {
+    let used = false;
+    const t = { post: () => { used = true; return Promise.reject(new Error("must not be sent")); } };
+    const e = errorOf(await createBipClient(t, { ...connection, auth, username: "first:last", getPassword: () => { used = true; return Promise.resolve("x"); } }).runQuery(opts));
+    expect(e).toMatchObject({ kind: "config", message: expect.stringContaining("colon") as string });
+    expect(used).toBe(false);
+  });
+});
+
 describe("runQuery: server failures become typed errors", () => {
   it("maps a login fault to auth", async () => {
     const t = reply(500, fault("java.lang.SecurityException: Failed to log into BI Publisher: invalid username or password"));

@@ -4,7 +4,7 @@
  * checks exist so the person sees a clear message next to the right field.
  */
 
-import { buildEndpointUrl, myFoldersProblem, pathPartProblem, validateReportPath } from "../../core/bip/request";
+import { buildEndpointUrl, myFoldersProblem, pathPartProblem, userNameProblem, validateReportPath } from "../../core/bip/request";
 import { usesPassword } from "../../core/environments/environment";
 import type { AuthMode, EnvironmentType } from "../../core/environments/environment";
 import { sameServer } from "../../core/sso/hosts";
@@ -78,6 +78,10 @@ export function checkForm(form: EnvironmentForm, id?: string, noReportYet = fals
   const sso = !usesPassword(form.authMode);
   if (!sso && username === "") errors.username = "Enter the user name.";
   else if (username.length > 200) errors.username = "The user name is too long.";
+  else if (!sso) {
+    const problem = userNameProblem(username);
+    if (problem !== null) errors.username = problem.message;
+  }
 
   if (Object.keys(errors).length > 0 || form.type === "") {
     return { ok: false, errors };

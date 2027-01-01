@@ -13,7 +13,7 @@ import { err, ok } from "./errors";
 import type { BipError, Result } from "./errors";
 import { SIGN_IN_EXPIRED } from "./reportAddress";
 import { DATA_MODEL_NAME, dataModelFile, REPORT_NAME, reportFile } from "./reportFiles";
-import { buildEndpointUrl, CONTENT_TYPE, SOAP_ACTION } from "./request";
+import { buildEndpointUrl, CONTENT_TYPE, SOAP_ACTION, userNameProblem } from "./request";
 
 export type PublishPlace = "my_folders" | "custom";
 
@@ -52,6 +52,9 @@ export async function publishReport(transport: HttpTransport, connection: Omit<B
   if (!endpoint.ok) return err(endpoint.error);
   const origin = new URL(endpoint.url).origin;
   const session = connection.auth === "session";
+  // Before anything is written: the test run at the end could not work.
+  const wrongName = session ? null : userNameProblem(connection.username);
+  if (wrongName !== null) return err(wrongName);
 
   const send = async (request: Omit<HttpRequest, "signal" | "url"> & { readonly address: string }): Promise<Result<HttpResponse>> => {
     const { address, ...rest } = request;
