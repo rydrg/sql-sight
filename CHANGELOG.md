@@ -16,6 +16,7 @@
 - Create Report shows a warning about access when the location is Custom.
 - A user name with a colon is refused, because Basic Auth cannot send it.
 - A report path with `..`, an empty part or a backslash is refused with each sign-in method.
+- The browser engine is newer: Electron 45.8.3.
 
 ## 0.5.1
 
