@@ -110,7 +110,7 @@ A statement ends at a semicolon. Without semicolons, a new `SELECT` or `WITH` al
 
 SQL Sight displays a notice when the row limit cuts the result.
 
-**Long queries.** A query can have up to 200,000 bytes. Above 24 KB, this needs a [current report](bi-publisher-setup.md#limits).
+**Long queries.** A query can have up to 200,000 bytes. Above 24 KB, this needs a report that [can take long queries](bi-publisher-setup.md#limits).
 
 **Errors.** When the database refuses a query, SQL Sight shows the Oracle error, for example `ORA-00942: table or view does not exist`.
 
@@ -224,7 +224,7 @@ Open the settings with the icon at the bottom left, or with **File > Settings**.
 
 ![General settings](images/settings-general.png)
 
-Select a theme card to see it at once, then select **Save changes** to keep it.
+Select a theme card to see it at once, then select **Save changes** to keep it. Without saving, the previous theme returns when the page is closed.
 
 | Theme | Look |
 |---|---|
@@ -247,7 +247,7 @@ A custom theme is a small JSON file. It starts from a built-in theme and lists o
 1. Select **Open Themes Folder**.
 2. Copy `example.json` and name the copy after its `id`, for example `midnight.json`.
 3. Change `id`, `name`, `extends` and the colors.
-4. Save the file. While **Settings > General** is open, the theme appears at once, under **Custom Themes**.
+4. Save the file. While **Settings > General** is open, the theme appears at once, under **Custom Themes**. If the theme is already chosen, each change to the file shows at once.
 
 ```json
 {
@@ -261,9 +261,9 @@ A custom theme is a small JSON file. It starts from a built-in theme and lists o
 }
 ```
 
-To delete a custom theme, right-click its card and select **Delete…**, or choose the card and press **Delete**. SQL Sight asks first, then deletes the file. You cannot undo this.
+To delete a custom theme, right-click its card and select **Delete…**, or choose the card and press **Delete**. SQL Sight asks first, then deletes the file. This cannot be undone. If the theme was in use, SQL Sight goes back to System.
 
-`example.json` names every color. A code editor that reads `theme.schema.json` can suggest the names and mark mistakes. A file with a mistake is listed on the page with the reason. A theme made for an earlier version of SQL Sight must be written again in this form.
+`example.json` names every color. A code editor that reads `theme.schema.json` can suggest the names and mark mistakes. A file with a mistake is listed on the page with the reason. If a theme has colors that are difficult to read, the page names them.
 
 ### Editor
 

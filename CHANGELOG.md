@@ -2,12 +2,14 @@
 
 ## Unreleased
 
-- New themes: Argon, Bromine, Iodine, Krypton and Sodium. Splash is now Argon. Themes are shown as cards, and **System** is the theme on first start.
-- Custom theme files have a new form: they start from a built-in theme (`extends`), can set the colors of the SQL editor, and use `schemaVersion` 2. Theme files from earlier versions are not read.
+- Eight built-in themes: Light, Dark, High Contrast, Argon, Bromine, Iodine, Krypton and Sodium. They are shown as cards. **System** follows Windows, and is the theme on first start.
+- A custom theme file starts from a built-in theme (`extends`), lists only the colors that differ, and can also set the colors of the SQL editor.
 - A new or changed theme file appears while **Settings > General** is open, and a file with a mistake is listed with the reason. The themes folder has a schema for code editors.
 - A custom theme can be deleted from its card, with a right-click or the Delete key. This deletes its file.
 - Buttons change color under the pointer.
 - Tabs are flat, with a line under the open one.
+- In the editor, `AND`, `OR`, `IN` and other word operators have the color of keywords.
+- In High Contrast, the line above the toolbar of a Prod tab is red, as in the other themes.
 - Run uses the selected text, or the statement at the cursor. A tab can have several statements, and the results show which one ran. A semicolon after a statement is no longer a problem.
 - Ask AI asks about that statement only, and not about the full tab.
 - Create Report checks the name of the personal folder before it writes, so it cannot write outside its own folder.
@@ -18,11 +20,12 @@
 - With SSO, a tenant address with its own port works.
 - A frame inside a login page that goes to an address that is not allowed is stopped, and the sign-in goes on.
 - The diagnostic log leaves out more: a user name in an address or a catalog path, and a session code in a path.
-- The data model and the report have a new version, `SQLSight_DM_v2` and `SQLSight_Report_v2`. After an error, the data model closes what it opened in the database. The output of the report cannot be made public. A report from version 0.5.1 keeps working; to use the new one, select **Create Report…** again.
+- The data model and the report have a new version, `SQLSight_DM_v2` and `SQLSight_Report_v2`. After an error, the data model closes what it opened in the database. The output of the report cannot be made public.
 - Create Report shows a warning about access when the location is Custom.
 - A user name with a colon is refused, because Basic Auth cannot send it.
 - A report path with `..`, an empty part or a backslash is refused with each sign-in method.
 - The browser engine is newer: Electron 45.8.3.
+- SQL Sight is built from fewer packages: 45 that it did not use are gone.
 
 ## 0.5.1
 
@@ -34,7 +37,7 @@
 - Three sign-in methods are now supported.
   - Basic Auth
   - Browser sign-in (SSO)
-  - Basic Auth (legacy), for users who come from version 0.5.0. Existing environments with a user name and password use this one.
+  - Basic Auth (legacy)
 - The page for environments has a clearer layout, and messages are wider.
 
 ## 0.5.0

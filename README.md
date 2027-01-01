@@ -22,6 +22,7 @@ Often, running a query against the BI Publisher data model requires users to spi
 - **Assists with query writing.** Includes tabs, autocomplete, Format, bind variables, Find and Replace, Paste as IN List, and Expand `*` to columns.
 - **Displays tables and columns.** Users can search the tables and views of a tenant and preview them with a single click.
 - **Displays and exports results.** Results can be sorted, filtered, copied, and exported to CSV or XLSX.
+- **Has themes.** Eight built-in themes, a System theme that follows Windows, and custom themes from a small JSON file.
 - **Preserves unsaved text.** Unsaved tabs are restored automatically after a restart or crash.
 - **Keeps data private.** Query results are never saved to disk, passwords are stored exclusively in Windows Credential Manager, and no usage data is transmitted.
 

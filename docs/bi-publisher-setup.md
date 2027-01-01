@@ -49,8 +49,6 @@ The setup requires:
 
 **If the two objects are there already,** SQL Sight overwrites them. This can take up to a minute on slower networks.
 
-**A report from an earlier version** (`SQLSight_Report_v1`) keeps working. To use the current one, select **Create Report…** again and save the new path. The old data model and report can then be deleted in BI Publisher, if no other user needs them.
-
 **If it does not work,** the message gives the reason. The [troubleshooting table](#troubleshooting) lists the solutions.
 
 ## Step 1: Create a folder
@@ -277,7 +275,7 @@ The data source determines which tables a query can read. To use more than one d
 
 ## Limits
 
-- A query is limited to 200,000 bytes of text. A report from an earlier version takes about 24 KB: SQL Sight then shows a message, and never runs a part of a query. Create the report again to run longer ones.
+- A query is limited to 200,000 bytes of text. Above about 24 KB, the report needs all the parameters in steps 2 and 3. Without them, SQL Sight shows a message, and never runs a part of a query.
 - BI Publisher does not return column types. SQL Sight receives text, and infers numbers and dates from the values.
 - A tenant can have its own time and size limits. SQL Sight cannot change them.
 

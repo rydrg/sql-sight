@@ -44,7 +44,7 @@ One report runs all queries. [Set up BI Publisher](bi-publisher-setup.md) explai
 | Basic Auth (legacy) | `POST /xmlpserver/services/PublicReportService_v11`: SOAP 1.1, operation `runReport`, with HTTP Basic, and `userID` and `password` in the body |
 | SSO | `POST /xmlpserver/<report path>`: a form with `_xpt=1`, `_xmode=4`, `_xf=xml` and the parameter, with the cookies of the sign-in window |
 
-Basic Auth (legacy) stays until the newer service is tested on more tenants. An environment without a stored method is a legacy one, so older files keep their behavior.
+Basic Auth (legacy) stays until the newer service is tested on more tenants. An environment without a stored method uses this one.
 
 ### The request and the answer
 
@@ -117,7 +117,7 @@ A change to the data model or the report needs a new version in their names (`_v
 - There are no column types. Dates come as ISO text with a time offset.
 - An empty date comes as the text `null`. The parser treats it as empty only in a column of dates.
 - With no rows, there are also no column names.
-- A database error comes as a SOAP fault with HTTP 500. With SSO, it comes as the `SQLSIGHT_ERROR` row. With an older report, SQL Sight looks for it in the web page that comes instead of the data. It shows only the text from `ORA-` on.
+- A database error comes as a SOAP fault with HTTP 500. With SSO, it comes as the `SQLSIGHT_ERROR` row. If the report does not return that row, SQL Sight looks for the error in the web page that comes instead of the data. It shows only the text from `ORA-` on.
 
 The row limit must not be added with a subquery around the user's SQL. That approach fails with `ORA-00918` when two columns have the same name.
 
@@ -154,6 +154,23 @@ The row limit must not be added with a subquery around the user's SQL. That appr
 - When the window closes, the shell waits until all text is saved (`src/shell/closeGuard.ts`). If a save fails, the user decides.
 - Beside each copy of a file's edits is the date and size of the original. If the file has changed since then, the user decides.
 
+## Themes
+
+| File | What it does |
+|---|---|
+| `src/core/themes/theme.ts` | The built-in themes, the names of all colors, and the rules for a theme that extends another |
+| `src/core/themes/themeFile.ts` | Reads and checks a theme file. It also makes `example.json` and `theme.schema.json` from the same names. |
+| `src/shell/themeStore.ts` | Lists and deletes the files in `config\themes` |
+| `src/ui/logic/themeCss.ts`, `fluentTheme.ts`, `editorTheme.ts` | Turn one theme into CSS variables, a Fluent theme and a Monaco theme |
+
+- **A theme file holds data only:** an ID, a name, a built-in theme to start from, and hex colors. An unknown field or a bad color refuses the whole file, and the window shows the reason.
+- **The window names a theme by ID,** never by path. The shell deletes only a theme that its own list accepts, so never the example, the schema or a file with a mistake.
+- **The folder is watched only while Settings > General is open.** The message about a change carries no data; the window then asks for the list again.
+- **Some colors are fixed for each base** (light, dark, high contrast): the DEV, TEST and PROD badges, the Prod red and the edge of fields. A theme cannot hide that a tab is on Prod.
+- **Contrast is tested.** Unit tests check the color pairs of each built-in theme (4.5:1 for text, 3:1 for shapes), and axe checks each one in the running app. A custom theme with weak colors is allowed, with a warning.
+
+To add a built-in theme, add it to `BUILT_IN_THEMES`, to the list in `tests/app/axe.test.ts`, and to the table in the user guide.
+
 ## Folders
 
 | Folder | Contains |
@@ -171,7 +188,7 @@ The row limit must not be added with a subquery around the user's SQL. That appr
 | Package | Used for |
 |---|---|
 | Electron | The window and the packaging |
-| React, Fluent UI | Screens, dialogs and menus |
+| React, Fluent UI | Screens, dialogs and menus. Only the Fluent packages that the window imports are installed, not `@fluentui/react-components`. |
 | Monaco Editor | The SQL editor |
 | `@tanstack/react-virtual` | A fast grid for large results |
 | `saxes` | The XML parser. It refuses DTDs. |
@@ -180,6 +197,8 @@ The row limit must not be added with a subquery around the user's SQL. That appr
 | `@napi-rs/keyring` | Windows Credential Manager |
 
 The history uses the SQLite that is built into Node.
+
+`overrides` in `package.json` selects the versions of two indirect packages: `dompurify` (used by Monaco) and `glob` (used by `@electron/asar`, only to package the app). Remove an override when the package that needs it asks for that version itself.
 
 ## Tests
 
