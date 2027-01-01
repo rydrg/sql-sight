@@ -15,6 +15,20 @@ describe("diagnostic log lines", () => {
       expect(cleanValue(`failed: https://tenant.example.com/xmlpserver/${path}`)).not.toContain("first.last");
     }
   });
+  it("takes a user name and password out of an address inside text, also one that cannot be read", () => {
+    expect(cleanValue("failed: https://first.last:SECRET@tenant.example.com/xmlpserver/x?y=1 now")).toBe('"failed: https://tenant.example.com/xmlpserver/x now"');
+    for (const bad of ["https://first.last:SECRET@tenant.example.com:99999/x?y=1", "https://first.last:SECRET@/x"]) expect(cleanValue(`failed: ${bad}`)).not.toMatch(/first\.last|SECRET/);
+  });
+  it("drops the session code that some servers put in a path", () => {
+    expect(addressShape("https://tenant.example.com/xmlpserver/login.jsp;jsessionid=SECRET")).toBe("https://tenant.example.com/xmlpserver/login.jsp");
+    expect(cleanValue("see https://tenant.example.com/login.jsp;jsessionid=SECRET?x=1")).not.toContain("SECRET");
+  });
+  it("hides only the user name of a catalog path that stands alone in a text", () => {
+    expect(cleanValue("No access to /~first.last/SQL Sight/Report.xdo for this user")).toBe('"No access to /~(hidden)/SQL Sight/Report.xdo for this user"');
+    expect(cleanValue("/%7Efirst.last%40example.com was not found")).toBe('"/~(hidden) was not found"');
+    expect(cleanValue("/~o'neil/Report.xdo and /~second.person/x")).toBe('"/~(hidden)/Report.xdo and /~(hidden)/x"');
+    expect(cleanValue("C:/PROGRA~1/App and /Custom/a~b/R.xdo")).toBe('"C:/PROGRA~1/App and /Custom/a~b/R.xdo"');
+  });
   it("strips queries from addresses inside text", () => {
     const text = cleanValue("failed to load https://idp.example.com/auth?code=SECRET&state=2 then stopped");
     expect(text).not.toContain("SECRET");

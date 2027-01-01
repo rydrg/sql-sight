@@ -22,17 +22,19 @@ export function cleanValue(value: DiagnosticValue): string {
   if (value === null || value === undefined) return "-";
   if (typeof value === "number" || typeof value === "boolean") return String(value);
   const text = value
-    // Anything that looks like a web address may carry a query with tokens: keep the host and path only.
-    .replace(/\bhttps?:\/\/[^\s"'<>]+/gi, (match) => stripQuery(match))
+    // Anything that looks like a web address may carry a query with tokens, or a user name: keep the host and path only.
+    .replace(/\bhttps?:\/\/[^\s"'<>]+/gi, (match) => (URL.canParse(match) ? addressShape(match) : stripAddress(match)))
+    // A catalog path on its own. Only the name goes, so that the rest of the message can still be read.
+    .replace(/\/(?:~|%7e)[^/\s"<>]+/gi, "/~(hidden)")
     .replace(/\s+/g, " ")
     .trim();
   const shown = text.length > MAX_VALUE ? `${text.slice(0, MAX_VALUE)}...` : text;
   return shown === "" ? "-" : JSON.stringify(shown);
 }
 
-function stripQuery(address: string): string {
-  const cut = address.search(/[?#;]/);
-  return hidePersonalFolder(cut < 0 ? address : address.slice(0, cut));
+/** For an address that cannot be read as one: cut it at the query, and take out a user name. */
+function stripAddress(address: string): string {
+  return hidePersonalFolder(address.replace(/[?#;].*$/, "").replace(/^(https?:\/\/)[^/]*@/i, "$1"));
 }
 
 /** A report in My Folders has the user name in its path (/~first.last/...). Leave out everything from there. */
@@ -40,11 +42,11 @@ function hidePersonalFolder(address: string): string {
   return address.replace(/\/(?:~|%7e).*$/i, "/~(hidden)");
 }
 
-/** The host and path of an address, with no query, fragment or user name. "unreadable" if it is not an address. */
+/** The host and path of an address, with no query, fragment, session code (";jsessionid=...") or user name. "unreadable" if it is not an address. */
 export function addressShape(raw: string): string {
   try {
     const url = new URL(raw);
-    return `${url.protocol}//${url.hostname}${url.port === "" ? "" : `:${url.port}`}${hidePersonalFolder(url.pathname)}`;
+    return `${url.protocol}//${url.hostname}${url.port === "" ? "" : `:${url.port}`}${hidePersonalFolder(url.pathname.replace(/;.*$/, ""))}`;
   } catch {
     return "unreadable";
   }

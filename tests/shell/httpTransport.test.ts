@@ -23,7 +23,7 @@ async function serve(handler: (req: IncomingMessage, res: ServerResponse, body: 
 }
 const text = async (reply: Promise<HttpResponse>) => { const r = await reply; return { status: r.status, body: bodyText(r) }; };
 const post = (url: string, extra: { signal?: AbortSignal; body?: string } = {}) =>
-  createHttpTransport({ maxBytes: 1000 }).post({
+  createHttpTransport({ maxBytes: 1000, allowLoopbackHttp: true }).post({
     url,
     headers: { "Content-Type": "text/xml", Authorization: "Basic abc" },
     body: extra.body ?? "<a/>",
@@ -76,11 +76,20 @@ describe("http transport", () => {
     "https://user:pw@example.com/x",
     "not a url",
     "http://localhost.evil.com/x",
+    "http://localhost/x",
+    "http://127.0.0.1:8080/x",
+    "http://[::1]/x",
   ])("refuses %s before any request", async (url) => {
     let called = false;
     const t = createHttpTransport({ fetchImpl: () => { called = true; return Promise.resolve(new Response("")); } });
     await expect(t.post({ url, headers: {}, body: "", signal: new AbortController().signal })).rejects.toThrow(/not allowed/);
     expect(called).toBe(false);
+  });
+  it("allows http only to the local machine, also in tests", async () => {
+    const t = createHttpTransport({ allowLoopbackHttp: true, fetchImpl: () => Promise.resolve(new Response("ok")) });
+    const send = (url: string) => t.post({ url, headers: {}, body: "", signal: new AbortController().signal });
+    expect((await send("http://[::1]/x")).status).toBe(200);
+    for (const url of ["http://example.com/x", "http://localhost.evil.com/x", "http://u:p@localhost/x"]) await expect(send(url)).rejects.toThrow(/not allowed/);
   });
   it("sends no cookies or cache and asks for manual redirects", async () => {
     let init: RequestInit | undefined;
@@ -180,7 +189,7 @@ describe("http transport diagnostics", () => {
     return { events, sink: (event: string, fields: Record<string, unknown> = {}) => { events.push({ event, fields }); } };
   };
   const send = (url: string, sink: ReturnType<typeof collect>["sink"]) =>
-    createHttpTransport({ diagnostics: sink, label: "test" }).post({ url, headers: { Authorization: "Basic SECRETVALUE" }, body: "<a/>", signal: new AbortController().signal });
+    createHttpTransport({ diagnostics: sink, label: "test", allowLoopbackHttp: true }).post({ url, headers: { Authorization: "Basic SECRETVALUE" }, body: "<a/>", signal: new AbortController().signal });
 
   it("logs the request and a login page reply, with the page title but not the body or headers", async () => {
     const url = await serve((_req, res) => { res.writeHead(200).end("<html><head><title>Sign In</title></head><body>token=SECRETBODY</body></html>"); });

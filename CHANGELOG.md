@@ -9,6 +9,7 @@
 - Signing out, or removing an environment, while the sign-in window is open no longer brings the session back.
 - With SSO, a tenant address with its own port works.
 - A frame inside a login page that goes to an address that is not allowed is stopped, and the sign-in goes on.
+- The diagnostic log leaves out more: a user name in an address or a catalog path, and a session code in a path.
 - A report path with `..`, an empty part or a backslash is refused with each sign-in method.
 
 ## 0.5.1

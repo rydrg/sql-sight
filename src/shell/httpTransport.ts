@@ -3,8 +3,8 @@
  * a fetch function that the shell supplies (Node's fetch, or Electron's net.fetch
  * so that the operating system's proxy and certificate settings apply).
  *
- * Rules: TLS validation is never changed here; only https is allowed, except to
- * the local machine; redirects are never followed (a redirect could carry the
+ * Rules: TLS validation is never changed here; only https is allowed (the tests
+ * may also use http to the local machine); redirects are never followed (a redirect could carry the
  * Authorization header to another host); the response is read with a size cap.
  * Errors carry no URL, header or body text.
  */
@@ -22,6 +22,8 @@ export interface HttpTransportOptions {
   readonly fetchImpl?: FetchFunction;
   /** Send cookies and keep the ones that come back. Only for the browser sign-in session; the default sends none. */
   readonly credentials?: "include" | "omit";
+  /** Only for tests: also allow http to the local machine. The app never sets this. */
+  readonly allowLoopbackHttp?: boolean;
   /** Largest response body accepted, in bytes. */
   readonly maxBytes?: number;
   /** Where to record how each request went. It receives the host, path (no query), status and error codes, never headers or bodies. */
@@ -66,7 +68,7 @@ const MAX_PAGE_BYTES = 1024 * 1024;
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-function isAllowedUrl(raw: string): boolean {
+function isAllowedUrl(raw: string, loopbackHttp: boolean): boolean {
   let url: URL;
   try {
     url = new URL(raw);
@@ -75,7 +77,7 @@ function isAllowedUrl(raw: string): boolean {
   }
   if (url.username !== "" || url.password !== "") return false;
   if (url.protocol === "https:") return true;
-  return url.protocol === "http:" && LOOPBACK_HOSTS.has(url.hostname);
+  return loopbackHttp && url.protocol === "http:" && LOOPBACK_HOSTS.has(url.hostname);
 }
 
 async function readCapped(response: Response, maxBytes: number): Promise<Uint8Array<ArrayBuffer>> {
@@ -127,7 +129,7 @@ export function createHttpTransport(options: HttpTransportOptions = {}): HttpTra
   };
   return {
     async post(request: HttpRequest): Promise<HttpResponse> {
-      if (!isAllowedUrl(request.url)) {
+      if (!isAllowedUrl(request.url, options.allowLoopbackHttp === true)) {
         log("http.refused", { transport: label, reason: "address is not allowed", address: addressShape(request.url) });
         throw new Error("The address is not allowed.");
       }
