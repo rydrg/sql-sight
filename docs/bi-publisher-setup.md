@@ -19,15 +19,15 @@ There are three ways to get them:
 
 ## Prerequisites
 
-**Important** The report runs any `SELECT` statement that it receives. Anyone who can run the report can read everything that its data source can read, including outside SQL Sight. Access should be agreed in advance with the person responsible for the security of the tenant.
+**Important:** The report runs any `SELECT` statement that it receives. Anyone who can run the report can read everything that its data source can read, including outside SQL Sight. Access should be agreed in advance with the person responsible for the security of the tenant.
 
 The setup requires:
 
 - An account that can create data models and reports in BI Publisher. This is usually the BI Author role.
-- An account created in the application with the relevant accesses, roles and responsibilities. To sign in with a user name and password, the account must have a password in Oracle Fusion itself. An account that can sign in only through an organization's login page must use **Browser sign-in (SSO)**.
+- An Oracle Fusion account with the necessary roles for each SQL Sight user. To sign in with a user name and password, the account must have a password in Oracle Fusion itself. An account that can sign in only through an organization's login page must use **Browser sign-in (SSO)**.
 
 > [!IMPORTANT]
-> When setting up SQL Sight at a tenant, let the application create the objects there, or create them by hand. Do not share exported `.catalog` files as an export potentially contains the tenant address, name of the user who created it, or in case of a data model, contain a sample row of data.
+> When setting up SQL Sight at a tenant, let the application create the objects there, or create them by hand. Do not share exported `.catalog` files. An export can contain the tenant address, the name of the user who created it and, for a data model, sample rows of data.
 
 ## Let SQL Sight create the report
 

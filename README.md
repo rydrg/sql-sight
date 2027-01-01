@@ -75,8 +75,8 @@ See [SECURITY.md](.github/SECURITY.md) for additional details and instructions o
 
 ## Known limits
 
-- Users are encouraged to test Browser Login (SSO) and share feedback in [Issues](https://github.com/rydrg/sql-sight/issues).
-- Creation of folders and reports via SSO are tied to Oracle's implementation of the APIs. This could potentially break in a further release.
+- Users are encouraged to test browser sign-in (SSO) and share feedback in [Issues](https://github.com/rydrg/sql-sight/issues).
+- Creating the folder and report with SSO depends on how Oracle implements its catalog page. A future Oracle release could break it.
 - SQL Sight does not support corporate proxies that require separate proxy authentication credentials.
 - A result set is limited to approximately 64 MB of report data. For larger results, select fewer columns or rows.
 - When a query returns zero rows, SQL Sight cannot display column names because BI Publisher does not return them.
