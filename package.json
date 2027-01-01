@@ -57,6 +57,9 @@
     "sql-formatter": "15.10.0"
   },
   "overrides": {
-    "dompurify": "3.5.1"
+    "dompurify": "3.5.1",
+    "@electron/asar": {
+      "glob": "15.0.21"
+    }
   }
 }
