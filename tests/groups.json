@@ -170,6 +170,7 @@
     ],
     "app": [
       "tests/app/axe.test.ts",
+      "tests/app/themes.test.ts",
       "tests/app/interfaceSize.test.ts"
     ]
   },

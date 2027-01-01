@@ -71,6 +71,8 @@ describe("axe finds no problem", () => {
     await app.reload();
     const base = theme === "krypton" || theme === "sodium" || theme === "dark" ? "dark" : theme === "high-contrast" ? theme : "light";
     await app.see(`document.documentElement.dataset.base === ${JSON.stringify(base)}`);
+    // The tab is on Prod: its edge is the Prod red, whatever the theme.
+    await app.see("(() => { const bar = document.querySelector('.toolbar.prod'); const probe = document.createElement('i'); probe.style.color = 'var(--prod)'; document.body.append(probe); const red = getComputedStyle(probe).color; probe.remove(); return bar !== null && getComputedStyle(bar).borderTopColor === red && red !== 'rgb(255, 255, 255)'; })()");
     await app.evaluate(`${axe.source}; true`);
     expect(await problems()).toEqual([]);
     await app.press("h", "ctrl");

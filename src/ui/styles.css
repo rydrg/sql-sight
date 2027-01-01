@@ -1659,6 +1659,10 @@ main.main {
 :root[data-base="high-contrast"] .statusbar {
   border-color: #ffffff;
 }
+/* The edge of a Prod tab stays red. */
+:root[data-base="high-contrast"] .toolbar.prod {
+  border-top-color: var(--prod);
+}
 :root[data-base="high-contrast"] .tab.active,
 :root[data-base="high-contrast"] .object-item.active,
 :root[data-base="high-contrast"] .file-link.active,
