@@ -44,13 +44,13 @@ const go = (s: ReturnType<typeof server>, connection: typeof sso | typeof basic,
 describe("creating the report with browser sign-in", () => {
   it("finds My Folders, uploads the data model and then the report, and runs it", async () => {
     const s = server();
-    expect(await go(s, sso, mine)).toEqual({ ok: true, value: { reportPath: "/~first.last@example.com/SQL Sight/SQLSight_Report_v1.xdo" } });
+    expect(await go(s, sso, mine)).toEqual({ ok: true, value: { reportPath: "/~first.last@example.com/SQL Sight/SQLSight_Report_v2.xdo" } });
     const sent = s.requests.filter((r) => r.url.includes("/servlet/res?"));
     expect(sent.map((r) => r.url)).toEqual(Array(2).fill("https://tenant.example.com/xmlpserver/servlet/res?cmd=upCatalogObject&_sTkn=abc123"));
     const forms = sent.map((r) => new TextDecoder("latin1").decode(r.bytes));
     expect(forms[0]).toContain('name="f"\r\n\r\n/~first.last%40example.com/SQL Sight\r\n');
-    expect(forms[0]).toContain('filename="SQLSight_DM_v1.xdmz"');
-    expect(forms[1]).toContain('filename="SQLSight_Report_v1.xdoz"');
+    expect(forms[0]).toContain('filename="SQLSight_DM_v2.xdmz"');
+    expect(forms[1]).toContain('filename="SQLSight_Report_v2.xdoz"');
     for (const form of forms) expect(form).toContain('name="overwrite"\r\n\r\ny\r\n');
     expect(s.requests[0]).toMatchObject({ method: "GET" });
   });
@@ -69,7 +69,7 @@ describe("creating the report with browser sign-in", () => {
   });
   it("writes to the SQL Sight folder under Custom", async () => {
     const s = server();
-    expect(await go(s, sso, custom)).toEqual({ ok: true, value: { reportPath: "/Custom/SQL Sight/SQLSight_Report_v1.xdo" } });
+    expect(await go(s, sso, custom)).toEqual({ ok: true, value: { reportPath: "/Custom/SQL Sight/SQLSight_Report_v2.xdo" } });
     expect(new TextDecoder("latin1").decode(s.requests.find((r) => r.bytes !== undefined)?.bytes)).toContain('name="f"\r\n\r\n/Custom/SQL Sight\r\n');
   });
   it.each([[{ status: 302, body: "" }], [{ status: 401, body: "" }]])("asks to sign in again when the catalog answers %j", async (page) => {
@@ -88,7 +88,7 @@ describe("creating the report with browser sign-in", () => {
     expect(refusedFirst.uploads()).toBe(1);
     const refusedSecond = server({ upload: (n) => (n === 1 ? { status: 200, body: "" } : { status: 500, body: "" }) });
     const r = await go(refusedSecond, sso, custom);
-    expect(!r.ok && r.error.message).toContain("SQLSight_DM_v1 was already added");
+    expect(!r.ok && r.error.message).toContain("SQLSight_DM_v2 was already added");
   });
   it("says so when the uploaded report does not run", async () => {
     const r = await go(server({ brokenReport: true }), sso, custom);
@@ -108,8 +108,8 @@ describe("creating the report with Basic Auth", () => {
     const path = /AbsolutePath(?:URL)?>([^<]*)</.exec(r.body)?.[1] ?? "";
     return `${/<v2:(createFolder|deleteObject|uploadObject)>/.exec(r.body)?.[1] ?? ""} ${path}`;
   });
-  const DM = "/~first.last/SQL Sight/SQLSight_DM_v1.xdm";
-  const REPORT = "/~first.last/SQL Sight/SQLSight_Report_v1.xdo";
+  const DM = "/~first.last/SQL Sight/SQLSight_DM_v2.xdm";
+  const REPORT = "/~first.last/SQL Sight/SQLSight_Report_v2.xdo";
 
   it("creates the folder, then both objects, and never puts the password in a result", async () => {
     const s = server();
@@ -138,7 +138,7 @@ describe("creating the report with Basic Auth", () => {
     const s = server({ upload: () => exists });
     const r = await go(s, basic, mine);
     expect(s.requests.find((q) => q.body.includes("<v2:deleteObject>"))?.body).toContain(`<v2:deleteObject><v2:objectAbsolutePath>${DM}</v2:objectAbsolutePath><v2:userID>`);
-    expect(!r.ok && r.error.message).toContain(`has not finished deleting the old SQLSight_DM_v1. Wait a minute, then try again. If it is still at ${DM}`);
+    expect(!r.ok && r.error.message).toContain(`has not finished deleting the old SQLSight_DM_v2. Wait a minute, then try again. If it is still at ${DM}`);
     expect(steps(s).filter((step) => step.startsWith("deleteObject"))).toHaveLength(1);
   });
   it("waits when BI Publisher is slow to delete", async () => {
@@ -163,7 +163,7 @@ describe("creating the report with Basic Auth", () => {
     const counted = { ...basic, getPassword: () => { reads += 1; return Promise.resolve("PW-SECRET"); } };
     const r = await go(s, counted, mine, c.signal, () => { c.abort(); return Promise.resolve(); });
     expect(r).toMatchObject({ ok: false, error: { kind: "cancelled" } });
-    expect(!r.ok && r.error.message).toContain("The old SQLSight_DM_v1 was deleted");
+    expect(!r.ok && r.error.message).toContain("The old SQLSight_DM_v2 was deleted");
     // The folder, the upload, the delete and the upload after it.
     expect([reads, s.requests.length]).toEqual([4, 4]);
   });
@@ -174,9 +174,9 @@ describe("creating the report with Basic Auth", () => {
   });
   it("says what happened when it cannot replace, and keeps the password out of it", async () => {
     const kept = await go(server({ upload: () => exists, remove: { status: 500, body: fault("PW-SECRET") } }), basic, mine);
-    expect(!kept.ok && kept.error.message).toContain("could not replace SQLSight_DM_v1");
+    expect(!kept.ok && kept.error.message).toContain("could not replace SQLSight_DM_v2");
     const lost = await go(server({ upload: (n) => (n === 1 ? exists : { status: 500, body: fault("PW-SECRET") }) }), basic, mine);
-    expect(!lost.ok && lost.error.message).toContain("The old SQLSight_DM_v1 was deleted, but the new one was not added");
+    expect(!lost.ok && lost.error.message).toContain("The old SQLSight_DM_v2 was deleted, but the new one was not added");
     expect(JSON.stringify([kept, lost])).not.toContain("PW-SECRET");
   });
 });
@@ -221,5 +221,5 @@ describe("catalog requests and replies", () => {
 it("runs the new report at an encoded address, because the folder name has a space", async () => {
   const s = server();
   await go(s, sso, custom);
-  expect(s.requests.at(-1)?.url).toBe("https://tenant.example.com/xmlpserver/Custom/SQL%20Sight/SQLSight_Report_v1.xdo");
+  expect(s.requests.at(-1)?.url).toBe("https://tenant.example.com/xmlpserver/Custom/SQL%20Sight/SQLSight_Report_v2.xdo");
 });

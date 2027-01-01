@@ -42,7 +42,7 @@ describe("Browser sign-in", () => {
     expect(early.ok).toBe(false);
     await s.handlers.signIn({ environmentId: "env-dev" });
     expect(await s.handlers.runQuery(run)).toMatchObject({ ok: false, error: { message: expect.stringContaining("no report yet") as string } });
-    expect(await s.handlers.publishReport(ask)).toMatchObject({ ok: true, value: { reportPath: "/Custom/SQL Sight/SQLSight_Report_v1.xdo" } });
+    expect(await s.handlers.publishReport(ask)).toMatchObject({ ok: true, value: { reportPath: "/Custom/SQL Sight/SQLSight_Report_v2.xdo" } });
     expect(events.join()).toContain("report.publish.end");
     expect(events.join()).not.toMatch(/SECRETTOKEN|Custom\//);
   });

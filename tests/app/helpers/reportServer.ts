@@ -52,7 +52,7 @@ export async function startReportServer(): Promise<ReportServer> {
     const model = /<dataModel url="([^"]+)"/.exec(strFromU8(xml))?.[1];
     if (path.endsWith(".xdm") || (model !== undefined && uploads.includes(model))) uploads.push(path);
   };
-  const missing = (path: string): boolean => path.includes("_v1.xdo") && !uploads.includes(path);
+  const missing = (path: string): boolean => path.includes("_v2.xdo") && !uploads.includes(path);
   let session = 1;
   let logins = 0;
   let marks = 0;

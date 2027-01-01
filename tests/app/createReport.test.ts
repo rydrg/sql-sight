@@ -53,9 +53,9 @@ describe("create the report", () => {
     await until("the login page", () => login("return w !== undefined;"));
     await login("w.close();");
     await app.seeText(".fui-Toaster", "Select Save to keep it");
-    expect(server.uploads).toEqual(["/~test.person/SQL Sight/SQLSight_DM_v1.xdm", "/~test.person/SQL Sight/SQLSight_Report_v1.xdo"]);
+    expect(server.uploads).toEqual(["/~test.person/SQL Sight/SQLSight_DM_v2.xdm", "/~test.person/SQL Sight/SQLSight_Report_v2.xdo"]);
     expect(await app.evaluate("document.activeElement?.textContent")).toBe("Create Report…");
-    const made = "/~test.person/SQL Sight/SQLSight_Report_v1.xdo";
+    const made = "/~test.person/SQL Sight/SQLSight_Report_v2.xdo";
     expect(await app.evaluate(pathOnScreen)).toBe(made);
     const savedPath = "(async () => (await sqlsight.listEnvironments({})).value.environments.find((e) => e.name === 'New SSO').reportPath)()";
     expect(await app.evaluate(savedPath)).toBe("");
@@ -80,11 +80,13 @@ describe("create the report", () => {
       await app.click("Create Report");
       await app.seeText(DIALOG, "/~test.user/SQL Sight");
       expect(await app.text(DIALOG)).toContain(server.url);
+      expect(await app.text(DIALOG)).not.toContain("limit who can open the folder");
       await app.evaluate(`document.querySelectorAll('${DIALOG} input[type=radio]')[1].click()`);
+      await app.seeText(DIALOG, "limit who can open the folder");
       await app.click("Create", DIALOG);
       // The second time the form is saved first, so the path is the same.
-      await app.seeText(".fui-Toaster", `/Custom/SQL Sight/SQLSight_Report_v1.xdo, and the connection works. The report path is ${round === 1 ? "updated" : "the same as before"}`);
-      expect(server.uploads.slice(2), `round ${String(round)}`).toEqual(["/Custom/SQL Sight/SQLSight_DM_v1.xdm", "/Custom/SQL Sight/SQLSight_Report_v1.xdo"]);
+      await app.seeText(".fui-Toaster", `/Custom/SQL Sight/SQLSight_Report_v2.xdo, and the connection works. The report path is ${round === 1 ? "updated" : "the same as before"}`);
+      expect(server.uploads.slice(2), `round ${String(round)}`).toEqual(["/Custom/SQL Sight/SQLSight_DM_v2.xdm", "/Custom/SQL Sight/SQLSight_Report_v2.xdo"]);
     }
   });
 });

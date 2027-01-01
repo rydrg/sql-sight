@@ -71,6 +71,8 @@ SQL Sight has one data model, `DATA_MODEL_BLOCK` in `src/core/bip/reportFiles.ts
 2. Opens the query once as a check. If Oracle refuses it, the block returns the error as one row with the column `SQLSIGHT_ERROR`. SQL Sight shows that row as an error. Without this, a browser sign-in gets only a general error page.
 3. Opens the query, unchanged, as the result.
 
+After an error, the block closes the cursor and the XML context that it opened, because BI Publisher uses the same database connection again.
+
 Some errors start only while rows are read, for example `ORA-01722`. With SSO, if a query fails without a reason, SQL Sight runs it once more with `explain1=1`. The block then reads the rows first, to find the error. This costs a second run, so it happens only after a failure.
 
 BI Publisher fills the parameters by position. Each one must therefore appear in the block exactly once.
@@ -106,7 +108,7 @@ flowchart TD
 - **Status 200 is not always success.** The SSO upload can answer 200 with an `<error>` inside. That is one reason for the test run at the end.
 - **The upload code of the catalog page** protects BI Publisher against forged requests. It is never logged. The user name in a My Folders path is hidden in the log.
 
-A change to the data model or the report needs a new version in their names (`_v1`), so that an update does not change a report that other users have.
+A change to the data model or the report needs a new version in their names (`_v2` now), so that an update does not change a report that other users have.
 
 ### Facts that the parser depends on
 

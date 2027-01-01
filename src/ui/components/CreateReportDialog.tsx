@@ -52,6 +52,13 @@ export function CreateReportDialog({ environmentName, environmentType, tenantUrl
         {choice("my_folders", "My Folders: Only for You", `/~${username === "" ? "your.user.name" : username}/${FOLDER_NAME}`)}
         {choice("custom", "Custom: Visible to Other Users", CUSTOM_FOLDER)}
       </fieldset>
+      <div role="status">
+        {place === "custom" ? (
+          <p className="notice-banner notice-warn">
+            Anyone who can run this report can read everything that its data source can read, also outside SQL Sight. After it is created, limit who can open the folder. Help, then BI Publisher Setup, step 5, tells how.
+          </p>
+        ) : null}
+      </div>
       <div className="dialog-actions">
         <span className="dialog-spacer" />
         <button type="button" className="btn" onClick={onCancel}>

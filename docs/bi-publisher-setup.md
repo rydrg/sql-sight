@@ -6,8 +6,8 @@ The setup consists of two objects:
 
 | Object | Name | What it does |
 |---|---|---|
-| Data model | `SQLSight_DM_v1` | Receives the query as parameters and runs it. |
-| Report | `SQLSight_Report_v1` | Gives SQL Sight an address to call. It has no layout. |
+| Data model | `SQLSight_DM_v2` | Receives the query as parameters and runs it. |
+| Report | `SQLSight_Report_v2` | Gives SQL Sight an address to call. It has no layout. |
 
 There are three ways to get them:
 
@@ -48,6 +48,8 @@ The setup requires:
 **What SQL Sight writes:** the folder `SQL Sight`, the data model and the report. It then runs the report once with `SELECT 1`, to make sure that it works. It changes nothing else in the catalog.
 
 **If the two objects are there already,** SQL Sight overwrites them. This can take up to a minute on slower networks.
+
+**A report from an earlier version** (`SQLSight_Report_v1`) keeps working. To use the current one, select **Create Report…** again and save the new path. The old data model and report can then be deleted in BI Publisher, if no other user needs them.
 
 **If it does not work,** the message gives the reason. The [troubleshooting table](#troubleshooting) lists the solutions.
 
@@ -125,12 +127,27 @@ Steps 1 to 4 are only for a report that is created by hand. Button names can var
    ctx := dbms_xmlgen.newcontext(checked);
    found := dbms_xmlgen.getxml(ctx);
    dbms_xmlgen.closecontext(ctx);
+   ctx := NULL;
    END IF;
    IF checked%ISOPEN THEN
    CLOSE checked;
    END IF;
    EXCEPTION WHEN OTHERS THEN
    var := 'select ' || chr(39) || replace(substrb(sqlerrm, 1, 1500), chr(39), chr(39) || chr(39)) || chr(39) || ' as SQLSIGHT_ERROR from dual';
+   BEGIN
+   IF ctx IS NOT NULL THEN
+   dbms_xmlgen.closecontext(ctx);
+   END IF;
+   EXCEPTION WHEN OTHERS THEN
+   NULL;
+   END;
+   BEGIN
+   IF checked%ISOPEN THEN
+   CLOSE checked;
+   END IF;
+   EXCEPTION WHEN OTHERS THEN
+   NULL;
+   END;
    END;
    OPEN :xdo_cursor FOR var;
    END;
@@ -140,7 +157,7 @@ Steps 1 to 4 are only for a report that is created by hand. Button names can var
 
 **What the block does:** SQL Sight sends the query as base64 text, so that special characters arrive unchanged. The block converts the text back into SQL and opens it as a query. `OPEN ... FOR` accepts only a query, so the database refuses `INSERT`, `UPDATE`, `DELETE`, and similar statements.
 
-**Errors:** BI Publisher hides Oracle errors from a browser sign-in. The block therefore opens the query once before the real run, and returns an error as a row that SQL Sight shows as a message. With `explain1` set to `1`, it also reads the rows first, to find an error in them.
+**Errors:** BI Publisher hides Oracle errors from a browser sign-in. The block therefore opens the query once before the real run, and returns an error as a row that SQL Sight shows as a message. With `explain1` set to `1`, it also reads the rows first, to find an error in them. After an error, the block closes what it opened.
 
 **Long queries:** a query above 24 KB comes in pieces, in `part1` to `part9`. The block puts them together and compares the length with `length1`. If they differ, the query does not run.
 
@@ -160,13 +177,13 @@ Steps 1 to 4 are only for a report that is created by hand. Button names can var
 
 3. Add the other parameters in the same way, all String and Text: `explain1` with the default value `0`, then `length1` and `part1` to `part9` with no default value.
 
-4. Save the data model as `SQLSight_DM_v1` in **Shared Folders > Custom > SQL Sight**.
+4. Save the data model as `SQLSight_DM_v2` in **Shared Folders > Custom > SQL Sight**.
 
 Do not save sample data with the data model.
 
 ## Step 4: Create the report
 
-1. Select **Create > Report**, and choose the data model `SQLSight_DM_v1`.
+1. Select **Create > Report**, and choose the data model `SQLSight_DM_v2`.
 2. Do not create a layout, because SQL Sight reads the XML data. If the wizard creates a layout, delete it.
 3. Open **Properties** (Report Properties) and set these values:
 
@@ -177,7 +194,7 @@ Do not save sample data with the data model.
    | Caching | Enable Data Caching | **Off** | Each run must return current data. |
    | Caching | Document Caching | **Off** | A cache can show one user's results to another user. |
 
-4. Save the report as `SQLSight_Report_v1` in the same folder.
+4. Save the report as `SQLSight_Report_v2` in the same folder.
 
 > [!WARNING]
 > Auto Run and Document Caching are on by default in a new report. Both must be turned off.
@@ -193,14 +210,14 @@ Access should be limited to SQL Sight users. A dedicated role for these users is
 
    | Object | Permissions |
    |---|---|
-   | `SQLSight_Report_v1` | Read, Run Report Online |
-   | `SQLSight_DM_v1` | Read, and access to the data |
+   | `SQLSight_Report_v2` | Read, Run Report Online |
+   | `SQLSight_DM_v2` | Read, and access to the data |
 
 3. Remove all users and roles that do not need the report.
 
 ## Step 6: Check the report
 
-Open `SQLSight_Report_v1` in BI Publisher and confirm that:
+Open `SQLSight_Report_v2` in BI Publisher and confirm that:
 
 - [ ] The report does not run automatically.
 - [ ] Running the report with the default value returns XML with one row that contains the number 1, and no employee data.
@@ -221,11 +238,11 @@ Skip this step if SQL Sight created the report and the path is saved.
    | Environment Type | Dev or Prod |
    | Tenant | The address of the tenant, for example `https://your-tenant.example.com` |
    | Sign-in method | Basic Auth, Browser sign-in (SSO), or Basic Auth (legacy) |
-   | Proxy report path | `/Custom/SQL Sight/SQLSight_Report_v1.xdo` |
+   | Proxy report path | `/Custom/SQL Sight/SQLSight_Report_v2.xdo` |
 
    Start the path at `/Custom`. Do not include `/Shared Folders`.
 
-   **A report in My Folders:** start the path with `/~` and the user name. For example, `/My Folders/SQL Sight/SQLSight_Report_v1.xdo` becomes `/~first.last/SQL Sight/SQLSight_Report_v1.xdo`. Other users cannot use a report in this folder, so each user needs their own copy.
+   **A report in My Folders:** start the path with `/~` and the user name. For example, `/My Folders/SQL Sight/SQLSight_Report_v2.xdo` becomes `/~first.last/SQL Sight/SQLSight_Report_v2.xdo`. Other users cannot use a report in this folder, so each user needs their own copy.
 
 3. Select **Save and test connection**. A short message shows whether the connection works.
 

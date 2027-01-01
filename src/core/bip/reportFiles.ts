@@ -7,6 +7,9 @@
  * comes back as one row with one column, because BI Publisher hides Oracle errors from a browser sign-in.
  * An error that starts only while rows are read is found with `explain1`, which also reads the rows first.
  *
+ * After an error, the block closes what it opened, because BI Publisher uses the same database connection again.
+ * The error text is kept first, so that a problem with closing cannot replace it.
+ *
  * A long query comes in pieces. It runs only when its length is right, so a cut query never runs.
  */
 
@@ -15,8 +18,8 @@ import { encodeUtf8Base64 } from "../util/base64";
 import { escapeXml, EXPLAIN_PARAMETER, LENGTH_PARAMETER, PART_PARAMETERS, SQL_PARAMETER } from "./request";
 
 /** A new version gets a new name, so a report that other people use is never changed under them. */
-export const DATA_MODEL_NAME = "SQLSight_DM_v1";
-export const REPORT_NAME = "SQLSight_Report_v1";
+export const DATA_MODEL_NAME = "SQLSight_DM_v2";
+export const REPORT_NAME = "SQLSight_Report_v2";
 /** The column that holds an Oracle error instead of data. */
 export const ERROR_COLUMN = "SQLSIGHT_ERROR";
 export const DATA_SOURCE = "ApplicationDB_FSCM";
@@ -55,12 +58,27 @@ IF mode1 = '1' THEN
 ctx := dbms_xmlgen.newcontext(checked);
 found := dbms_xmlgen.getxml(ctx);
 dbms_xmlgen.closecontext(ctx);
+ctx := NULL;
 END IF;
 IF checked%ISOPEN THEN
 CLOSE checked;
 END IF;
 EXCEPTION WHEN OTHERS THEN
 var := 'select ' || chr(39) || replace(substrb(sqlerrm, 1, 1500), chr(39), chr(39) || chr(39)) || chr(39) || ' as ${ERROR_COLUMN} from dual';
+BEGIN
+IF ctx IS NOT NULL THEN
+dbms_xmlgen.closecontext(ctx);
+END IF;
+EXCEPTION WHEN OTHERS THEN
+NULL;
+END;
+BEGIN
+IF checked%ISOPEN THEN
+CLOSE checked;
+END IF;
+EXCEPTION WHEN OTHERS THEN
+NULL;
+END;
 END;
 OPEN :xdo_cursor FOR var;
 END;`;
@@ -118,7 +136,8 @@ function reportXml(dataModelPath: string): string {
       ["controledByExtApp", "false"],
       ["ignoreEmailDomainRestrictions", "false"],
       ["saveXMLForRepublishing", "false"],
-      ["disableMakeOutputPublic", "false"],
+      // On: nobody can make the rows of a run public.
+      ["disableMakeOutputPublic", "true"],
     ] as const
   ).map(property);
   return (
